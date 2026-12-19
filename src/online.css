@@ -1,0 +1,245 @@
+.lobby {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 410px;
+  background: radial-gradient(ellipse at 50% 70%, #30284a, transparent 65%);
+}
+.lobby form,
+.inventory > div,
+.incoming {
+  background: #1b1c23;
+  border: 1px solid #444050;
+  border-radius: 14px;
+  padding: 22px;
+  display: grid;
+  gap: 16px;
+}
+.lobby form {
+  width: min(380px, 92vw);
+}
+.lobby h1 {
+  font-size: 23px;
+}
+.lobby label,
+.admin form,
+.admin label {
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+}
+.lobby input,
+.admin input,
+.house-tools input[type="text"],
+.house-tools input[placeholder],
+.house-tools select,
+.lobby button,
+.admin button,
+.inventory button,
+.game-skin button,
+.incoming button {
+  background: #292934;
+  border: 1px solid #484550;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #dedbe9;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+}
+.lobby button.primary,
+.admin button[aria-pressed="true"] {
+  color: #20192c;
+  background: #b69afa;
+  font-weight: 700;
+}
+.server-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.server-row span {
+  color: #73daca;
+}
+.server-row[aria-pressed="true"] {
+  border-color: #ac91ff;
+}
+.admin {
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  overflow: hidden;
+}
+.admin aside {
+  padding: 18px;
+  background: #1b1c23;
+  overflow: auto;
+  gap: 12px;
+}
+.admin input {
+  width: 100%;
+}
+.admin input[type="color"] {
+  height: 42px;
+  padding: 4px;
+}
+.admin p,
+.metrics,
+.lobby p {
+  font-size: 13px;
+  color: #bbb5c9;
+  line-height: 1.55;
+}
+.metrics {
+  padding: 12px;
+  background: #111217;
+  border-radius: 8px;
+  color: #8ce3d6;
+}
+.inventory,
+.incoming {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  z-index: 5;
+}
+.inventory > div {
+  margin-top: 5px;
+  width: min(330px, 80vw);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 10px;
+  max-height: 54vh;
+  overflow: auto;
+}
+.inventory p {
+  grid-column: span 2;
+  font-size: 13px;
+}
+.inventory canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.inventory button {
+  overflow-wrap: anywhere;
+}
+.incoming {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.incoming a {
+  color: #d6c6ff;
+}
+.nickname,
+.missing {
+  display: block;
+  color: white;
+  background: #1a203aca;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 7px;
+  font: 11px Arial;
+  white-space: nowrap;
+}
+.missing {
+  border-bottom: 3px solid #73daca;
+  animation: pulse 1.2s infinite alternate;
+}
+@keyframes pulse {
+  to {
+    border-color: #ac91ff;
+    opacity: 0.72;
+  }
+}
+.game-screen .game-skin,
+.game-screen .plot-prompt,
+.game-screen .move-stick,
+.game-screen .look-stick,
+.game-screen .jump-button,
+.game-screen .interactions,
+.crosshair {
+  z-index: 4;
+}
+.toast {
+  z-index: 12;
+}
+@media (max-width: 680px) {
+  .editor-modes {
+    flex-wrap: wrap;
+  }
+  .house-tools input[placeholder] {
+    width: 135px;
+  }
+  .game-skin button {
+    padding: 5px;
+  }
+  .inventory {
+    left: 8px;
+    top: 9px;
+  }
+}
+.lobby {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 50% 140%,
+    #555477,
+    #20223b 45%,
+    #111628 80%
+  );
+}
+.lobby::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image:
+    radial-gradient(#ede8ff 1px, transparent 1.4px),
+    radial-gradient(#bcbce3 1px, transparent 1.3px),
+    radial-gradient(#bcbce355 0.7px, transparent 1px);
+  background-size:
+    197px 163px,
+    311px 251px,
+    79px 71px;
+  background-position:
+    5px 13px,
+    69px 35px,
+    22px 4px;
+}
+.lobby::after {
+  content: "";
+  position: absolute;
+  left: -30%;
+  width: 160%;
+  height: 90%;
+  top: 78%;
+  border-radius: 50%;
+  background: linear-gradient(175deg, #737293, #343550 23%, #1e2133 42%);
+  box-shadow:
+    0 -4px 42px #978fe440,
+    inset 0 2px #cbc6fe80;
+  z-index: -1;
+}
+.lobby form {
+  box-shadow: 0 20px 70px #08091577;
+}
+.lobby input {
+  padding: 13px;
+  font-size: 16px;
+}
+.lobby button.primary {
+  font-size: 15px;
+  min-height: 44px;
+}
+.lobby button.primary:disabled {
+  opacity: 0.55;
+}
+.lobby button.primary:enabled:hover {
+  background: #c9b3ff;
+}

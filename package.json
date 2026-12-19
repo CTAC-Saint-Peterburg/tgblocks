@@ -1,0 +1,30 @@
+{
+  "name": "tgblocks",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "server": "node server/start.js",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.0.1",
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.6.0",
+    "@types/three": "^0.184.0",
+    "i18next": "^26.5.10",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-i18next": "^17.1.8",
+    "three": "^0.184.0",
+    "ws": "8.18.3",
+    "zustand": "^5.0.13"
+  },
+  "devDependencies": {
+    "vite": "^8.0.4"
+  }
+}

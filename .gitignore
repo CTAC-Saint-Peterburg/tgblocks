@@ -1,0 +1,6 @@
+node_modules/
+dist/
+server/world/*.json
+server/world/*.tmp
+server/world/assets/
+
