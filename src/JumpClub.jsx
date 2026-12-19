@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { spinner } from "./map";
@@ -126,11 +127,15 @@ export function JumpStatus() {
   if (!s) return null;
   const alive = players.filter((p) => !p.dead),
     me = players.find((p) => p.id === id);
-  let hint = "Раунд " + s.round;
-  if (s.phase === "ready") hint = "Старт через " + s.remaining;
+  let hint = i18n.t("Раунд") + " " + s.round;
+  if (s.phase === "ready") hint = i18n.t("Старт через") + " " + s.remaining;
   else if (s.phase === "end")
-    hint = (s.winner ? "Победа · " + s.winner : "Ничья") + " · " + s.remaining;
-  else if (me?.dead) hint = "Вы выбыли · " + (alive[0]?.nick || "Ожидание");
+    hint =
+      (s.winner ? i18n.t("Победа") + " · " + s.winner : i18n.t("Ничья")) +
+      " · " +
+      s.remaining;
+  else if (me?.dead)
+    hint = i18n.t("Вы выбыли") + " · " + (alive[0]?.nick || i18n.t("Ожидание"));
   else if (me) {
     const a = Math.atan2(me.x - spinner, me.z);
     const low = wrap(a - s.low, tau) / s.lowStep,
@@ -138,18 +143,18 @@ export function JumpStatus() {
     if (Math.min(low, high) < 21)
       hint =
         Math.abs(low - high) < 8 ? (
-          "Смените позицию"
+          i18n.t("Смените позицию")
         ) : low < high ? (
           <b style={{ color: lowColor }}>
-            {low < 10 ? "↑ Прыгайте" : "Нижняя близко"}
+            {low < 10 ? i18n.t("↑ Прыгайте") : i18n.t("Нижняя близко")}
           </b>
         ) : (
-          <b style={{ color: highColor }}>↓ Удерживайте присед</b>
+          <b style={{ color: highColor }}>{i18n.t("↓ Удерживайте присед")}</b>
         );
   }
   return (
     <>
-      Клуб прыгунов · {alive.length}/6
+      {i18n.t("Клуб прыгунов")} · {alive.length}/6
       <br />
       {hint}
     </>
@@ -164,7 +169,7 @@ function JumpRadar({ input }) {
     <svg
       className="jump-radar"
       viewBox="-13 -13 26 26"
-      aria-label="Перекладины и игроки"
+      aria-label={i18n.t("Перекладины и игроки")}
     >
       <g transform={"rotate(" + (input.yaw * 180) / Math.PI + ")"}>
         <circle r={radius} fill="#514087" stroke="#dacffa" strokeWidth=".3" />
@@ -211,12 +216,12 @@ export function JumpUI({ input }) {
         <JumpStatus />
       </div>
       <button className="back-hub" onClick={() => send("exit")}>
-        В хаб
+        {i18n.t("В хаб")}
       </button>
       {!dead && (
         <button
           className="duck-button"
-          aria-label="Присесть"
+          aria-label={i18n.t("Присесть")}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             input.duck = true;
@@ -226,7 +231,7 @@ export function JumpUI({ input }) {
           onPointerUp={release}
           onLostPointerCapture={release}
         >
-          ↓<small>Присесть</small>
+          ↓<small>{i18n.t("Присесть")}</small>
         </button>
       )}
     </>

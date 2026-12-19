@@ -1,3 +1,4 @@
+import { report } from "./results.js";
 import { createRoster, steerPlayer } from "./roster.js";
 export function createSurvival(
   peers,
@@ -8,6 +9,7 @@ export function createSurvival(
     spawn,
     resetWorld,
     step,
+    restartOnFirst = false,
     snapshot = () => ({}),
     extraStatus = () => ({}),
   },
@@ -31,6 +33,7 @@ export function createSurvival(
         yaw,
         dead,
         goal: null,
+        reach: 0,
         crouch: false,
         knockX: prev.knockX || 0,
         knockZ: prev.knockZ || 0,
@@ -52,7 +55,7 @@ export function createSurvival(
   function emit(m) {
     for (const [ws, p] of peers) if (p.mode === mode) send(ws, m);
   }
-  function reset() {
+  function reset(joining) {
     roster.fill();
     round++;
     phase = "ready";
@@ -63,7 +66,7 @@ export function createSurvival(
     for (const [ws, p] of roster.entries()) {
       spawn(p);
       slots[p.slotIndex] = p;
-      if (!p.bot)
+      if (!p.bot && p !== joining)
         send(ws, {
           type: "teleport",
           position: [p.x, p.y, p.z],
@@ -95,7 +98,8 @@ export function createSurvival(
         return;
       }
       if (out.has(p.id)) p.dead = 1;
-      if (!roster.bots.size) reset();
+      if (!roster.bots.size || (restartOnFirst && roster.bots.size === 5))
+        reset(p);
       slots[p.slotIndex] = p;
     }
     send(ws, {
@@ -128,19 +132,25 @@ export function createSurvival(
       return;
     }
     const contenders = players.filter((p) => !p.dead);
-    step(contenders, tickNo, emit);
+    const result = step(contenders, tickNo, emit);
     for (const p of contenders) if (p.dead && !p.bot) out.add(p.id);
     const alive = players.filter((p) => !p.dead);
-    if (alive.length <= 1) {
-      // Sub-tick crossing time resolves falls in the same frame.
-      const last =
-        alive[0] || contenders.sort((a, b) => b.crossing - a.crossing)[0];
-      winner =
-        !alive.length &&
-        contenders.length > 1 &&
-        last.crossing === contenders[1].crossing
-          ? null
-          : last?.nick || null;
+    if (result || alive.length <= 1) {
+      let winnerId = result?.winnerId;
+      if (result) winner = result.winner;
+      else {
+        // Sub-tick crossing time resolves falls in the same frame.
+        const last =
+          alive[0] || contenders.sort((a, b) => b.crossing - a.crossing)[0];
+        winner =
+          !alive.length &&
+          contenders.length > 1 &&
+          last.crossing === contenders[1].crossing
+            ? null
+            : last?.nick || null;
+        if (winner) winnerId = last.id;
+      }
+      report(peers, send, mode, (q) => q.id === winnerId);
       phase = "end";
       remaining = 60;
       emit({

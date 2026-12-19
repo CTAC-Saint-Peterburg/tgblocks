@@ -1,3 +1,4 @@
+import { report } from "./results.js";
 import { createRoster, approach, steerPlayer, movePlayer } from "./roster.js";
 import { eggGate, bowl } from "../src/map.js";
 import {
@@ -180,6 +181,12 @@ export function createEggs(peers, send) {
         const points = score(),
           high = Math.max(...Object.values(points));
         winners = sides.filter((t) => points[t] === high);
+        report(
+          peers,
+          send,
+          "eggs",
+          (q) => winners.length === 1 && winners[0] === q.team,
+        );
         phase = "end";
         until = now + 74;
         for (const [ws, p] of peers)

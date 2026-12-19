@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import React from "react";
 
 import { useNet, send } from "./network";
@@ -162,16 +163,16 @@ export function EggScore() {
       <div className="egg-points">
         {sides.map((t) => (
           <span key={t} style={{ color: eggColors[t] }}>
-            {names[t]} {m.score[t]}
+            {i18n.t(names[t])} {m.score[t]}
           </span>
         ))}
       </div>
       {m.phase === "end"
         ? m.winners.length > 1
-          ? "Ничья"
-          : "Победили " + names[m.winners[0]]
+          ? i18n.t("Ничья")
+          : i18n.t("Победили") + " " + i18n.t(names[m.winners[0]])
         : m.phase === "ready"
-          ? "Старт через " + m.seconds
+          ? i18n.t("Старт через") + " " + m.seconds
           : Math.floor(m.seconds / 60) +
             ":" +
             String(m.seconds % 60).padStart(2, "0")}
@@ -180,7 +181,11 @@ export function EggScore() {
 }
 function Radar({ match, me, yaw }) {
   return (
-    <svg className="egg-map" viewBox="-20 -20 40 40" aria-label="Гнёзда и яйца">
+    <svg
+      className="egg-map"
+      viewBox="-20 -20 40 40"
+      aria-label={i18n.t("Гнёзда и яйца")}
+    >
       <g transform={"rotate(" + (yaw * 180) / Math.PI + ")"}>
         {sides.map((t) => (
           <circle
@@ -232,26 +237,26 @@ export function EggUI({ input }) {
         <EggScore />
         {me && (
           <div style={{ color: eggColors[me.team] }}>
-            {names[me.team]} ·{" "}
+            {i18n.t(names[me.team])} ·{" "}
             {held
               ? home
-                ? "Положите в гнездо"
-                : "Несите домой +" + held.value
+                ? i18n.t("Положите в гнездо")
+                : i18n.t("Несите домой") + " + " + held.value
               : target
-                ? "Взять +" + target.value
-                : "Ищите яйца"}
+                ? i18n.t("Взять") + " + " + target.value
+                : i18n.t("Ищите яйца")}
           </div>
         )}
       </div>
       <button className="back-hub" onClick={() => send("exit")}>
-        В хаб
+        {i18n.t("В хаб")}
       </button>
       <button
         className="grab-egg"
         disabled={m?.phase !== "run" || (!held && !target)}
         onClick={() => send("grab")}
       >
-        {held ? "Положить" : "Взять"} · E
+        {held ? i18n.t("Положить") : i18n.t("Взять")} · E
       </button>
     </>
   );

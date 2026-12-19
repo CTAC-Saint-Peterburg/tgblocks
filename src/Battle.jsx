@@ -1,3 +1,5 @@
+import i18n from "i18next";
+import { RaceUI } from "./Race.jsx";
 import { JumpUI } from "./JumpClub";
 import { EggUI } from "./EggGame";
 import { eggColors, names } from "./eggs";
@@ -161,17 +163,23 @@ export function FightUI({ input, tool, select }) {
       <div className="teams">
         <h2>
           {eggs
-            ? "Гоголь-моголь · 3 × 3 × 3"
+            ? i18n.t("Гоголь-моголь · 3 × 3 × 3")
             : football
-              ? "Футбол · 2 × 2"
-              : "Переправа · 6 × 6"}
+              ? i18n.t("Футбол · 2 × 2")
+              : i18n.t("Переправа · 6 × 6")}
         </h2>
         <p>
           {eggs
-            ? "За 90 секунд соберите больше очков. Берите яйца в центре или у соперников и кладите в круг своей команды. Обычное +1, золотое +5. Кнопка или E."
+            ? i18n.t(
+                "За 90 секунд соберите больше очков. Берите яйца в центре или у соперников и кладите в круг своей команды. Обычное +1, золотое +5. Кнопка или E.",
+              )
             : football
-              ? "Толкайте мяч в чужие ворота. Победа за пять голов. При входе четвёртого игрока счёт обнулится."
-              : "Заберите чужой маяк и вернитесь на свою базу. Победа за три доставки."}
+              ? i18n.t(
+                  "Толкайте мяч в чужие ворота. Победа за пять голов. При входе четвёртого игрока счёт обнулится.",
+                )
+              : i18n.t(
+                  "Заберите чужой маяк и вернитесь на свою базу. Победа за три доставки.",
+                )}
         </p>
         {Object.keys(eggs ? eggColors : teams).map((t) => (
           <button
@@ -182,13 +190,14 @@ export function FightUI({ input, tool, select }) {
             }}
             onClick={() => send("team", { team: t })}
           >
-            {eggs ? names[t] : t.toUpperCase()}
+            {eggs ? i18n.t(names[t]) : t.toUpperCase()}
           </button>
         ))}
-        <button onClick={() => send("exit")}>В хаб</button>
+        <button onClick={() => send("exit")}>{i18n.t("В хаб")}</button>
       </div>
     );
   if (!arena) return null;
+  if (arena.mode === "race") return <RaceUI input={input} />;
   if (arena.mode === "jump") return <JumpUI input={input} />;
   if (arena.mode === "eggs") return <EggUI input={input} />;
   if (arena.mode === "floor") return <FloorUI />;
@@ -199,10 +208,10 @@ export function FightUI({ input, tool, select }) {
           <b>Blue {arena.score.blue}</b> ·{" "}
           <strong>{arena.score.red} Red</strong>
           <br />
-          {arena.team.toUpperCase()} · до 5
+          {arena.team.toUpperCase()} · {i18n.t("до 5")}
         </div>
         <button className="back-hub" onClick={() => send("exit")}>
-          В хаб
+          {i18n.t("В хаб")}
         </button>
       </>
     );
@@ -211,17 +220,17 @@ export function FightUI({ input, tool, select }) {
     <>
       <div className="score">
         <b>Blue {arena.score.blue}</b> · <strong>{arena.score.red} Red</strong>
-        <br />♥ {me?.hp ?? 100} · {me?.points || 0} очк. ·{" "}
+        <br />♥ {me?.hp ?? 100} · {me?.points || 0} {i18n.t("очк.")} ·{" "}
         {me?.reload
-          ? "Зарядка"
+          ? i18n.t("Зарядка")
           : tools[index].ammo
             ? (me?.ammo?.[index] ?? "…")
             : "∞"}
         <br />
         {me?.dead
-          ? "Возрождение…"
+          ? i18n.t("Возрождение…")
           : Object.values(arena.carriers).includes(me?.id)
-            ? "Вернитесь на базу"
+            ? i18n.t("Вернитесь на базу")
             : arena.team.toUpperCase()}
       </div>
       <div className="belt">
@@ -232,7 +241,7 @@ export function FightUI({ input, tool, select }) {
             aria-pressed={tool === t.id}
             onClick={() => select(t.id)}
           >
-            {t.name}
+            {i18n.t(t.name)}
           </button>
         ))}
       </div>
@@ -247,12 +256,12 @@ export function FightUI({ input, tool, select }) {
           onPointerUp={() => (input.fire = false)}
           onPointerCancel={() => (input.fire = false)}
         >
-          {index < 3 ? "Огонь" : tools[index].name}
+          {index < 3 ? i18n.t("Огонь") : i18n.t(tools[index].name)}
         </button>
         <button onClick={() => send("reloadTool", { tool })}>↻</button>
       </div>
       <button className="back-hub" onClick={() => send("exit")}>
-        В хаб
+        {i18n.t("В хаб")}
       </button>
     </>
   );

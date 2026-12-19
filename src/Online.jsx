@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { readLocal } from "./network";
 import { names } from "./eggs";
 import { EggCarrier } from "./EggGame";
 import { Weapon } from "./Motion";
@@ -21,9 +23,10 @@ import { pack } from "./model";
 import Bricks from "./Bricks";
 import { Missing } from "./Missing";
 export function Lobby() {
+  const { t } = useTranslation();
   const [info, setInfo] = useState({}),
     [url, select] = useState(servers[0]),
-    [nick, name] = useState("");
+    [nick, name] = useState(readLocal("tg.nick", ""));
   const status = useNet((s) => s.status);
   useEffect(() => {
     let alive = true;
@@ -51,13 +54,13 @@ export function Lobby() {
           if (nick.trim()) connect(url, nick.trim());
         }}
       >
-        <h1>Выбор сервера</h1>
+        <h1>{t("Выбор сервера")}</h1>
         <label>
-          Ник
+          {t("Ник")}
           <input
             required
             maxLength={24}
-            placeholder="Ваше имя"
+            placeholder={t("Ваше имя")}
             value={nick}
             onChange={(e) => name(e.target.value)}
           />
@@ -73,10 +76,10 @@ export function Lobby() {
             <b>{info[address]?.name || address}</b>
             <span>
               {info[address]
-                ? info[address].players + " онлайн"
+                ? info[address].players + " " + t("онлайн")
                 : address in info
-                  ? "Недоступен"
-                  : "Поиск…"}
+                  ? t("Недоступен")
+                  : t("Поиск…")}
             </span>
           </button>
         ))}
@@ -84,9 +87,9 @@ export function Lobby() {
           className="primary"
           disabled={!nick.trim() || !info[url] || status === "Подключение…"}
         >
-          Играть
+          {t("Играть")}
         </button>
-        {status && <p>{status}</p>}
+        {status && <p>{t(status)}</p>}
       </form>
     </section>
   );
@@ -371,14 +374,15 @@ export function Preview({ cells }) {
   return <canvas width="128" height="128" ref={ref} />;
 }
 export function Inventory({ session }) {
+  const { t } = useTranslation();
   const [open, toggle] = useState(false);
   const list = open ? items() : [];
   return (
     <div className="inventory">
-      <button onClick={() => toggle(!open)}>Мои предметы</button>
+      <button onClick={() => toggle(!open)}>{t("Мои предметы")}</button>
       {open && (
         <div>
-          {!list.length && <p>Создайте предмет в редакторе</p>}
+          {!list.length && <p>{t("Создайте предмет в редакторе")}</p>}
           {list.map((i) => (
             <button
               key={i.name}
@@ -397,7 +401,12 @@ export function Inventory({ session }) {
               }}
             >
               <Preview cells={i.cells} />
-              {i.name}
+              {templates.includes(i)
+                ? i.name
+                    .split(" · ")
+                    .map((k) => t(k))
+                    .join(" · ")
+                : i.name}
             </button>
           ))}
         </div>

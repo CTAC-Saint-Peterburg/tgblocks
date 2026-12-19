@@ -101,31 +101,36 @@ import {
   floorGate,
   eggGate,
   jumpGate,
+  raceGate,
 } from "../src/map.js";
-test("Пять порталов ведут на разные арены", () => {
-  assert.equal(portals.length, 5);
+test("Шесть порталов ведут на разные арены", () => {
+  assert.equal(portals.length, 6);
+  assert.deepEqual(
+    portals.map((p) => raceGate(...p)),
+    [false, false, false, false, false, true],
+  );
   assert.deepEqual(
     portals.map((p) => jumpGate(...p)),
-    [false, false, false, false, true],
+    [false, false, false, false, true, false],
   );
   assert.deepEqual(
     portals.map((p) => eggGate(...p)),
-    [false, false, false, true, false],
+    [false, false, false, true, false, false],
   );
   assert.deepEqual(
     portals.map((p) => footballGate(...p)),
-    [true, false, false, false, false],
+    [true, false, false, false, false, false],
   );
   assert.deepEqual(
     portals.map((p) => floorGate(...p)),
-    [false, false, true, false, false],
+    [false, false, true, false, false, false],
   );
   assert.equal(footballGate(11, -5), false);
 });
 test("Хрупкий пол · шесть игроков, старт, прыжок, выбывание, победитель, повтор", () => {
   const peers = new Map(),
     events = [];
-  const mode = createFloor(peers, (ws, m) => events.push(m));
+  const mode = createFloor(peers, (ws, m) => events.push({ ...m, ws }));
   function run(n) {
     for (let i = 0; i < n; i++) mode.tick();
   }
@@ -140,6 +145,7 @@ test("Хрупкий пол · шесть игроков, старт, прыжо
   for (let i = 0; i < 5; i++) join(i);
   assert.equal(mode.status().round, 1);
   const last = join(5);
+  peers.get(0).nick = last.nick;
   assert.equal(mode.status().round, 2);
   assert.equal(mode.roster.bots.size, 0);
   assert.ok(mode.state.every((v) => v === 0));
@@ -163,6 +169,12 @@ test("Хрупкий пол · шесть игроков, старт, прыжо
   }
   mode.tick();
   assert.equal(mode.status().winner, last.nick);
+  const results = events.filter((e) => e.type === "roundResult");
+  assert.equal(results.length, 6);
+  assert.deepEqual(
+    results.filter((e) => e.win).map((e) => e.ws),
+    [5],
+  );
   run(60);
   assert.equal(mode.status().phase, "ready");
   assert.equal(peers.get(0).dead, 0);
@@ -177,7 +189,10 @@ import { nests, sides } from "../src/eggs.js";
 
 test("Гоголь-моголь · состав, очки, кража, выход, таймер и повтор", () => {
   const peers = new Map(),
-    mode = createEggs(peers, () => {});
+    results = [],
+    mode = createEggs(peers, (ws, m) => {
+      if (m.type === "roundResult") results.push({ ws, ...m });
+    });
   function run(n) {
     for (let i = 0; i < n; i++) mode.tick();
   }
@@ -223,6 +238,14 @@ test("Гоголь-моголь · состав, очки, кража, выхо�
   run(1337);
   assert.equal(mode.status().phase, "end");
   assert.ok(mode.status().winners.length);
+  assert.equal(results.length, 8);
+  assert.ok(results.every((r) => r.ws !== 9 && r.ws !== 1));
+  for (const result of results)
+    assert.equal(
+      result.win,
+      mode.status().winners.length === 1 &&
+        peers.get(result.ws).team === mode.status().winners[0],
+    );
   run(74);
   assert.equal(mode.status().round, 3);
   assert.deepEqual(mode.status().score, { blue: 0, red: 0, yellow: 0 });
@@ -303,4 +326,98 @@ test("Клуб прыгунов · боты прыгают, приседают �
   }
   assert.ok(crouch && high);
   assert.equal(mode.status().round, 2);
+});
+import { createRace } from "./race.js";
+import {
+  startZ,
+  finish,
+  summit,
+  height,
+  crownHeight,
+  ballAt,
+} from "../src/race.js";
+test("Вершина · гонка с ботами, удар, ступень, прыжок и захват", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const peers = new Map(),
+    mode = createRace(peers, () => {});
+  function run(n) {
+    for (let i = 0; i < n; i++) mode.tick();
+  }
+  function join(i) {
+    const p = { id: "r" + i, nick: "Runner " + i };
+    peers.set(i, p);
+    mode.enter(i, p);
+    return p;
+  }
+  run(600);
+  assert.ok(mode.status().round > 1);
+  const p = join(0);
+  for (let i = 1; i < 6; i++) join(i);
+  assert.equal(mode.roster.bots.size, 0);
+  run(45);
+  const b = ballAt(0, 1);
+  Object.assign(p, { x: b.x, z: startZ - b.s, y: height(b.s) });
+  mode.tick();
+  assert.ok(p.knockZ > 0);
+  const q = peers.get(1);
+  Object.assign(q, { x: 0, z: startZ - 48.99, y: height(48.99) });
+  mode.steer(q, { dx: 0, dz: -1, jump: false });
+  mode.tick();
+  assert.ok(startZ - q.z < 49);
+  mode.steer(q, { dx: 0, dz: -1, jump: true });
+  run(5);
+  assert.ok(startZ - q.z > 49);
+  Object.assign(q, {
+    x: 0,
+    z: startZ - finish,
+    y: summit,
+    vy: 0,
+    dx: 0,
+    dz: 0,
+  });
+  mode.grab(q);
+  run(14);
+  assert.equal(mode.status().phase, "run");
+  while (crownHeight(mode.status().time + 7) > summit + 3.3) mode.tick();
+  mode.steer(q, { dx: 0, dz: 0, jump: true });
+  mode.grab(q);
+  run(12);
+  assert.equal(mode.status().winner, q.nick);
+  run(60);
+  assert.equal(mode.status().phase, "ready");
+  assert.equal(q.z, startZ);
+});
+import { createChat } from "./chat.js";
+import { createServer } from "node:http";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as joinPath } from "node:path";
+test("Общий чат · смена дня, текст, ограничение длины и восстановление", async (t) => {
+  const dir = mkdtempSync(joinPath(tmpdir(), "tg-chat-")),
+    file = joinPath(dir, "chat.json");
+  writeFileSync(
+    file,
+    JSON.stringify({ day: "2000-01-01", messages: [{ text: "old" }] }),
+  );
+  let handle = createChat(file);
+  const server = createServer((req, res) => handle(req, res));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const url = "http://127.0.0.1:" + server.address().port + "/api/chat";
+  const history = async () => (await (await fetch(url)).json()).messages;
+  const post = (text) =>
+    fetch(url, {
+      method: "POST",
+      body: JSON.stringify({ nick: "Tester", text }),
+    });
+  assert.deepEqual(await history(), []);
+  assert.equal((await post("a".repeat(401))).status, 400);
+  assert.equal((await post(" ")).status, 400);
+  assert.equal((await post("<b>test</b>")).status, 200);
+  assert.equal((await history())[0].text, "<b>test</b>");
+  handle = createChat(file);
+  assert.equal((await history()).length, 1);
 });

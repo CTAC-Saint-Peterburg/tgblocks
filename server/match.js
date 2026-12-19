@@ -1,3 +1,4 @@
+import { report } from "./results.js";
 import {
   tools,
   teams,
@@ -302,6 +303,7 @@ export function createMatch(peers, send, models, loadouts = new Map()) {
         );
         sync();
         if (score[p.team] >= 3) {
+          report(peers, send, "battle", (q) => q.team === p.team);
           message("Победа " + p.team.toUpperCase() + " · новый раунд");
           score = { blue: 0, red: 0 };
           edits = {};

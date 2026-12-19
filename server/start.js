@@ -1,3 +1,6 @@
+import { createChat } from "./chat.js";
+import { createRace } from "./race.js";
+import { raceGate } from "../src/map.js";
 import { createJump } from "./jump.js";
 import { jumpGate } from "../src/map.js";
 import { createEggs } from "./eggs.js";
@@ -120,6 +123,7 @@ const football = createFootball(peers, send);
 const floor = createFloor(peers, send);
 const eggs = createEggs(peers, send);
 const jump = createJump(peers, send);
+const race = createRace(peers, send);
 function animatedAsset(m) {
   validate(m.cells, [20, 20, 20]);
   check(Object.keys(m.cells).length > 0);
@@ -242,7 +246,8 @@ function spawn(ws, p, m) {
       !footballGate(m.x, m.z) &&
       !floorGate(m.x, m.z) &&
       !eggGate(m.x, m.z) &&
-      !jumpGate(m.x, m.z),
+      !jumpGate(m.x, m.z) &&
+      !raceGate(m.x, m.z),
     "Зона арены",
   );
   const x = Math.round(m.x),
@@ -292,10 +297,12 @@ function spawn(ws, p, m) {
 function handle(ws, p, m) {
   switch (m.type) {
     case "grab":
-      eggs.interact(p);
+      if (p.mode === "race") race.grab(p);
+      else eggs.interact(p);
       break;
     case "steer":
-      if (p.mode === "jump") jump.steer(p, m);
+      if (p.mode === "race") race.steer(p, m);
+      else if (p.mode === "jump") jump.steer(p, m);
       else if (p.mode === "eggs") eggs.steer(p, m);
       else floor.steer(p, m);
       break;
@@ -311,8 +318,14 @@ function handle(ws, p, m) {
         eggs.leave(p);
         floor.leave(p);
         jump.leave(p);
+        race.leave(p);
       }
       if (
+        m.type === "enter" &&
+        (p.admin ? m.mode === "race" : raceGate(p.x, p.z))
+      )
+        race.enter(ws, p);
+      else if (
         m.type === "enter" &&
         (p.admin ? m.mode === "jump" : jumpGate(p.x, p.z))
       )
@@ -355,7 +368,13 @@ function handle(ws, p, m) {
       view(ws, p, true);
       break;
     case "move":
-      if (p.mode === "floor" || p.mode === "eggs" || p.mode === "jump") break;
+      if (
+        p.mode === "floor" ||
+        p.mode === "eggs" ||
+        p.mode === "jump" ||
+        p.mode === "race"
+      )
+        break;
       check(
         !p.admin &&
           [m.x, m.y, m.z, m.yaw].every(Number.isFinite) &&
@@ -496,9 +515,11 @@ function handle(ws, p, m) {
       } else check(false);
   }
 }
+const chat = createChat(resolve(dir, "chat.json"));
 function listen(admin) {
   const server = createServer((req, res) => {
     const path = req.url.split("?")[0];
+    if (!admin && path === "/api/chat") return chat(req, res);
     if (path === "/api/info") {
       res.writeHead(200, {
         "Content-Type": "application/json",
@@ -561,6 +582,7 @@ function listen(admin) {
         eggs.leave(peers.get(ws));
         floor.leave(peers.get(ws));
         jump.leave(peers.get(ws));
+        race.leave(peers.get(ws));
         match.leave(peers.get(ws));
       }
       peers.delete(ws);
@@ -586,6 +608,7 @@ function listen(admin) {
           peers.set(ws, p);
           send(ws, {
             type: "welcome",
+            serverName: process.env.SERVER_NAME || "Луна · 01",
             id: p.id,
             world: { ...world, objects: [] },
           });
@@ -627,22 +650,26 @@ setInterval(() => {
   floor.tick();
   eggs.tick();
   jump.tick();
+  race.tick();
   const players = online();
   for (const [ws, p] of peers) {
     const roster =
-      p.mode === "jump"
-        ? jump.roster
-        : p.mode === "eggs"
-          ? eggs.roster
-          : p.mode === "floor"
-            ? floor.roster
-            : p.mode === "football"
-              ? football.roster
-              : p.mode === "battle"
-                ? match.roster
-                : null;
+      p.mode === "race"
+        ? race.roster
+        : p.mode === "jump"
+          ? jump.roster
+          : p.mode === "eggs"
+            ? eggs.roster
+            : p.mode === "floor"
+              ? floor.roster
+              : p.mode === "football"
+                ? football.roster
+                : p.mode === "battle"
+                  ? match.roster
+                  : null;
     send(ws, {
       type: "players",
+      race: p.mode === "race" ? race.status() : undefined,
       jump: p.mode === "jump" ? jump.status() : undefined,
       eggMatch: p.mode === "eggs" ? eggs.status() : undefined,
       floor: p.mode === "floor" ? floor.status() : undefined,

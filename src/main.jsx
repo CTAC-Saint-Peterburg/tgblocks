@@ -3,8 +3,9 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, ThemeProvider, createTheme } from "@mui/material";
 import styled from "@emotion/styled";
-import i18next from "i18next";
-import { initReactI18next, useTranslation } from "react-i18next";
+import Menu from "./Menu";
+import { archive, archiveHouses } from "./library";
+import { useTranslation } from "react-i18next";
 import { Icon, Cube, Figure, Skeleton } from "./Art";
 import Scene from "./Scene";
 import Game from "./Game";
@@ -14,16 +15,11 @@ import { housePart } from "./house";
 import { parts } from "./model";
 import "./style.css";
 import { admin, useNet, writeLocal, send } from "./network";
-import { Lobby, Alerts, items, saveItem } from "./Online";
+import { Alerts, items, saveItem } from "./Online";
 import { useItem, itemPart } from "./store";
 import Admin from "./Admin";
 import "./online.css";
-i18next.use(initReactI18next).init({
-  lng: "ru",
-  resources: {
-    ru: { translation: { export: "Сохранить GLB", saving: "Сохранение…" } },
-  },
-});
+
 const theme = createTheme({
   palette: { mode: "dark", primary: { main: "#ac91ff" } },
   typography: { fontFamily: "Inter, Arial, sans-serif" },
@@ -82,7 +78,9 @@ function App() {
       0,
     );
   const [tab, setTab] = useState("game"),
-    [skin, setSkin] = useState("custom");
+    [skin, setSkin] = useState("standard"),
+    [selected, select] = useState(null),
+    [slide, change] = useState(0);
   async function openFile(e) {
     const file = e.target.files[0];
     e.target.value = "";
@@ -91,6 +89,7 @@ function App() {
     try {
       const model = await loadModel(file),
         state = useEditor.getState();
+      archive(state.model);
       state.change({
         model,
         past: [...state.past.slice(-99), state.model],
@@ -98,11 +97,13 @@ function App() {
         id: "head",
         layer: 0,
       });
+      archive(model);
+      select(null);
       setSkin("custom");
-      message("Модель открыта");
+      message(t("Модель открыта"));
     } catch {
       message(
-        "Не удалось открыть файл. Выберите GLB, сохранённый в TG Blocks.",
+        t("Не удалось открыть файл. Выберите GLB, сохранённый в TG Blocks."),
       );
     } finally {
       setBusy(false);
@@ -120,41 +121,75 @@ function App() {
   async function download() {
     if (isItem) {
       if (!count || !itemName.trim())
-        return message("Укажите название и добавьте блоки");
+        return message(t("Укажите название и добавьте блоки"));
       try {
         saveItem(itemName.trim(), item.model.item, motion);
-        message("Предмет сохранён");
+        message(t("Предмет сохранён"));
       } catch {
-        message("Не хватает места для предмета");
+        message(t("Не хватает места для предмета"));
       }
       return;
     }
     if (building) {
       try {
+        archiveHouses(saved.cells);
         saved.save(house.model.house);
         if (id && useNet.getState().world.houses.some((h) => h.owner === id))
           send("updateHouse", { cells: house.model.house });
-        message("Дом сохранён в этом браузере");
+        message(t("Дом сохранён в этом браузере"));
       } catch {
-        message("Не удалось сохранить дом в этом браузере");
+        message(t("Не удалось сохранить дом в этом браузере"));
       }
       return;
     }
     if (!count) {
-      message("Добавьте хотя бы один блок для сохранения");
+      message(t("Добавьте хотя бы один блок для сохранения"));
       return;
     }
     setBusy(true);
     try {
       const { save } = await import("./save");
       await save(s.model);
-      message("Файл GLB готов к скачиванию");
+      archive(s.model);
+      message(t("Файл GLB готов к скачиванию"));
     } catch {
-      message("Не удалось сохранить модель. Попробуйте ещё раз.");
+      message(t("Не удалось сохранить модель. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
     }
   }
+  if (!id && tab === "game")
+    return (
+      <Menu
+        model={character.model}
+        house={saved.cells}
+        slide={slide}
+        change={change}
+        onSelect={(m) => {
+          select(m);
+          setSkin(m ? "custom" : "standard");
+        }}
+        openEditor={(i, entry) => {
+          setTab("editor");
+          setBuilding([false, true, "item"][i]);
+          edit(false);
+          select(null);
+          if (!entry) return;
+          if (i === 0) archive(character.model);
+          const store = [character, house, item][i];
+          store.change({
+            model: entry.model,
+            layer: 0,
+            past: [...store.past.slice(-10), store.model],
+            future: [],
+          });
+          if (i === 2) {
+            setMotion({ tool: entry.tool, clips: entry.clips });
+            setItemName(entry.name);
+          }
+        }}
+      />
+    );
   return (
     <>
       <header>
@@ -167,8 +202,8 @@ function App() {
         <i className="divider" />
         <div className="app-tabs">
           {[
-            ["game", "Игра"],
-            ["editor", "Редактор"],
+            ["game", id ? t("Игра") : t("Меню")],
+            ["editor", t("Редактор")],
           ].map(([id, title]) => (
             <button
               key={id}
@@ -187,7 +222,7 @@ function App() {
           <div className="top-actions">
             {!building && (
               <label className="file-open">
-                Открыть GLB
+                {t("Открыть GLB")}
                 <input
                   type="file"
                   disabled={busy}
@@ -198,13 +233,13 @@ function App() {
             )}
             <Tool
               icon="undo"
-              label="Отменить"
+              label={t("Отменить")}
               disabled={!s.past.length}
               onClick={s.undo}
             />
             <Tool
               icon="redo"
-              label="Повторить"
+              label={t("Повторить")}
               disabled={!s.future.length}
               onClick={s.redo}
             />
@@ -212,10 +247,10 @@ function App() {
             <SaveButton disabled={busy} onClick={download}>
               <Icon name="save" />
               {isItem
-                ? "Сохранить предмет"
+                ? t("Сохранить предмет")
                 : building
-                  ? "Сохранить дом"
-                  : t(busy ? "saving" : "export")}
+                  ? t("Сохранить дом")
+                  : t(busy ? "Сохранение…" : "Сохранить GLB")}
             </SaveButton>
           </div>
         )}
@@ -224,41 +259,37 @@ function App() {
         <div className="editor-modes">
           <div className="app-tabs">
             <button aria-pressed={!building} onClick={() => setBuilding(false)}>
-              Персонаж
+              {t("Персонаж")}
             </button>
             <button
               aria-pressed={building === true}
               onClick={() => setBuilding(true)}
             >
-              Стройка
+              {t("Стройка")}
             </button>
             <button aria-pressed={isItem} onClick={() => setBuilding("item")}>
-              Предметы
+              {t("Предметы")}
             </button>
           </div>
           {building === true && (
             <span role="status">
               {saved.cells === house.model.house
-                ? "Дом сохранён"
-                : "Есть изменения"}
+                ? t("Дом сохранён")
+                : t("Есть изменения")}
             </span>
           )}
         </div>
       )}
       {tab === "game" ? (
-        !id ? (
-          <Lobby />
-        ) : (
-          <Game
-            session={session}
-            model={character.model}
-            custom={Object.values(character.model).some(
-              (c) => Object.keys(c).length > 0,
-            )}
-            skin={skin}
-            onSkin={setSkin}
-          />
-        )
+        <Game
+          session={session}
+          model={selected || character.model}
+          custom={Object.values(selected || character.model).some(
+            (c) => Object.keys(c).length > 0,
+          )}
+          skin={skin}
+          onSkin={setSkin}
+        />
       ) : (
         <main>
           <aside>
@@ -266,19 +297,19 @@ function App() {
               <section className="panel house-tools">
                 <h2>
                   <Icon name="box" />
-                  {isItem ? "Предмет" : "Постройка"}
+                  {isItem ? t("Предмет") : t("Постройка")}
                 </h2>
                 {isItem && (
                   <>
                     <input
-                      aria-label="Название предмета"
-                      placeholder="Название предмета"
+                      aria-label={t("Название предмета")}
+                      placeholder={t("Название предмета")}
                       maxLength={32}
                       value={itemName}
                       onChange={(e) => setItemName(e.target.value)}
                     />
                     <select
-                      aria-label="Открыть предмет"
+                      aria-label={t("Открыть предмет")}
                       value="__choose__"
                       onChange={(e) => {
                         const entry = items().find(
@@ -295,9 +326,9 @@ function App() {
                       }}
                     >
                       <option value="__choose__" disabled>
-                        Открыть предмет
+                        {t("Открыть предмет")}
                       </option>
-                      <option value="">Новый предмет</option>
+                      <option value="">{t("Новый предмет")}</option>
                       {items().map((i) => (
                         <option key={i.name}>{i.name}</option>
                       ))}
@@ -307,7 +338,7 @@ function App() {
                       disabled={!count}
                       onClick={() => edit(true)}
                     >
-                      Анимация и действия
+                      {t("Анимация и действия")}
                     </button>
                     {editing && (
                       <MotionEditor
@@ -323,7 +354,7 @@ function App() {
                   </>
                 )}
                 <label htmlFor="house-layer">
-                  Рабочий слой{" "}
+                  {t("Рабочий слой")}{" "}
                   <strong>
                     {s.layer + 1} / {dims[1]}
                   </strong>
@@ -336,7 +367,7 @@ function App() {
                   value={s.layer}
                   onChange={(e) => s.change({ layer: Number(e.target.value) })}
                 />
-                <h3>Материалы</h3>
+                <h3>{t("Материалы")}</h3>
                 <div className="house-colors">
                   {[
                     "#d9e1eb",
@@ -367,7 +398,7 @@ function App() {
                     })
                   }
                 >
-                  Очистить площадку
+                  {t("Очистить площадку")}
                 </button>
               </section>
             ) : (
@@ -375,7 +406,7 @@ function App() {
                 <section className="panel parts">
                   <h2>
                     <Icon name="parts" />
-                    Части тела
+                    {t("Части тела")}
                   </h2>
                   <div className="portrait">
                     <div className="rings" />
@@ -390,7 +421,7 @@ function App() {
                         onClick={() => s.choose(id)}
                       >
                         <Figure selected={id} tiny />
-                        <span>{name}</span>
+                        <span>{t(name)}</span>
                         <small>{size.join("×")}</small>
                       </button>
                     ))}
@@ -399,7 +430,7 @@ function App() {
                 <section className="panel animation">
                   <h2>
                     <Icon name="motion" />
-                    Анимация <em>Эскиз</em>
+                    {t("Анимация")} <em>{t("Эскиз")}</em>
                   </h2>
                   <div className="rig">
                     <Skeleton />
@@ -414,8 +445,8 @@ function App() {
                 <Icon name="box" size={23} />
               </div>
               <div>
-                <h1>{part[1]}</h1>
-                <p>Рабочая область</p>
+                <h1>{t(part[1])}</h1>
+                <p>{t("Рабочая область")}</p>
               </div>
               <span className="dimension">
                 <Icon name="grid" size={13} />
@@ -425,12 +456,12 @@ function App() {
             <div className="viewport">
               <Scene key={String(building)} building={building} />
               <div className="view-label">
-                <b /> Ортография <span>/</span> 3D
+                <b /> {t("Ортография")} <span>/</span> 3D
               </div>
               <div className="palette">
                 <h3>
                   <Icon name="palette" size={15} />
-                  Цвет блока
+                  {t("Цвет блока")}
                 </h3>
                 <div className="swatches">
                   {s.recent.map((c) => (
@@ -445,14 +476,14 @@ function App() {
                     </button>
                   ))}
                   <label
-                    title="Выбрать свой цвет"
+                    title={t("Выбрать свой цвет")}
                     className={
                       "picker " + (!s.recent.includes(s.color) ? "chosen" : "")
                     }
                   >
                     <Icon name="plus" size={17} />
                     <input
-                      aria-label="Произвольный цвет"
+                      aria-label={t("Произвольный цвет")}
                       type="color"
                       value={s.color}
                       onChange={(e) => s.change({ color: e.target.value })}
@@ -471,19 +502,19 @@ function App() {
                     onClick={() => s.change({ mode: "add" })}
                   >
                     <Icon name="box" />
-                    Блок
+                    {t("Блок")}
                   </button>
                   <button
                     className={s.mode === "remove" ? "active" : ""}
                     onClick={() => s.change({ mode: "remove" })}
                   >
                     <Icon name="eraser" />
-                    Ластик
+                    {t("Ластик")}
                   </button>
                 </div>
                 <div className="toolgroup zoom">
                   <Tool
-                    label="Уменьшить"
+                    label={t("Уменьшить")}
                     icon="minus"
                     disabled={s.zoom <= 0.6}
                     onClick={() =>
@@ -492,7 +523,7 @@ function App() {
                   />
                   <span>{Math.round(s.zoom * 100)}%</span>
                   <Tool
-                    label="Увеличить"
+                    label={t("Увеличить")}
                     icon="plus"
                     disabled={s.zoom >= (building ? 8 : 2)}
                     onClick={() =>
@@ -502,7 +533,7 @@ function App() {
                     }
                   />
                   <Tool
-                    label="Исходный вид"
+                    label={t("Исходный вид")}
                     icon="focus"
                     onClick={() => s.change({ zoom: 1, view: s.view + 1 })}
                   />
@@ -512,10 +543,10 @@ function App() {
             <div className="scene-foot">
               <div className="layers">
                 <Icon name="layer" size={16} />
-                Слой{" "}
+                {t("Слой")}{" "}
                 <Tool
                   icon="minus"
-                  label="Слой ниже"
+                  label={t("Слой ниже")}
                   disabled={!s.layer}
                   onClick={() => s.change({ layer: s.layer - 1 })}
                 />
@@ -524,14 +555,14 @@ function App() {
                 </strong>
                 <Tool
                   icon="plus"
-                  label="Слой выше"
+                  label={t("Слой выше")}
                   disabled={s.layer === dims[1] - 1}
                   onClick={() => s.change({ layer: s.layer + 1 })}
                 />
               </div>
               <span>
                 <b className="mint" />
-                Блоков <strong>{count}</strong>
+                {t("Блоков")} <strong>{count}</strong>
               </span>
             </div>
           </section>
@@ -541,21 +572,31 @@ function App() {
         <span>
           <Icon name="mouse" size={15} />
           {tab === "game"
-            ? inMatch === "jump"
-              ? "Клуб прыгунов · Пробел — высокий прыжок · C или Shift — присесть"
-              : inMatch === "eggs"
-                ? "Гоголь-моголь · E — взять или положить яйцо · Пробел — прыжок"
-                : inMatch === "floor"
-                  ? "Хрупкий пол · WASD — движение · Пробел — прыжок"
-                  : inMatch === "football"
-                    ? "WASD — движение · Пробел — прыжок · Толкайте мяч в чужие ворота"
-                    : inMatch
-                      ? "1–5 — предмет · F — огонь · R — перезарядка · Пробел — прыжок"
-                      : "WASD — движение · V — вид · E — вызвать дом"
-            : "Клик — действие · Перетаскивание — вращение"}
+            ? inMatch === "race"
+              ? t("Покорение вершины · Пробел — прыжок · E — схватить корону")
+              : inMatch === "jump"
+                ? t(
+                    "Клуб прыгунов · Пробел — высокий прыжок · C или Shift — присесть",
+                  )
+                : inMatch === "eggs"
+                  ? t(
+                      "Гоголь-моголь · E — взять или положить яйцо · Пробел — прыжок",
+                    )
+                  : inMatch === "floor"
+                    ? t("Хрупкий пол · WASD — движение · Пробел — прыжок")
+                    : inMatch === "football"
+                      ? t(
+                          "WASD — движение · Пробел — прыжок · Толкайте мяч в чужие ворота",
+                        )
+                      : inMatch
+                        ? t(
+                            "1–5 — предмет · F — огонь · R — перезарядка · Пробел — прыжок",
+                          )
+                        : t("WASD — движение · V — вид · E — вызвать дом")
+            : t("Клик — действие · Перетаскивание — вращение")}
         </span>
         <span>
-          TG BLOCKS <i /> V4.3
+          TG BLOCKS <i /> V4.5
         </span>
       </footer>
       {msg && (

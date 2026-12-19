@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { location, colors, gap, area } from "./floor";
@@ -88,19 +89,23 @@ export function FloorStatus() {
   if (!status) return null;
   return (
     <>
-      Хрупкий пол · {alive.length}/6
+      {i18n.t("Хрупкий пол")} · {alive.length}/6
       <br />
       {status.phase === "ready" ? (
-        <b>Старт через {status.remaining} · Бегите и прыгайте</b>
+        <b>
+          {i18n.t("Старт через")} {status.remaining} · Бегите и прыгайте
+        </b>
       ) : status.phase === "end" ? (
         <b>
-          {status.winner ? "Победитель — " + status.winner : "Ничья"} ·{" "}
-          {status.remaining}
+          {status.winner
+            ? i18n.t("Победитель") + " — " + status.winner
+            : i18n.t("Ничья")}{" "}
+          · {status.remaining}
         </b>
       ) : dead ? (
-        "Вы выбыли · Наблюдение за " + (alive[0]?.nick || "…")
+        i18n.t("Вы выбыли · Наблюдение за") + " " + (alive[0]?.nick || "…")
       ) : (
-        "Раунд " + status.round + " · Плиты исчезают"
+        i18n.t("Раунд") + " " + status.round + " · " + i18n.t("Плиты исчезают")
       )}
     </>
   );
@@ -112,7 +117,7 @@ export function FloorUI() {
         <FloorStatus />
       </div>
       <button className="back-hub" onClick={() => send("exit")}>
-        В хаб
+        {i18n.t("В хаб")}
       </button>
     </>
   );

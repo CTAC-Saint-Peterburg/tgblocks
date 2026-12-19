@@ -1,3 +1,4 @@
+import { report } from "./results.js";
 import { createRoster, approach } from "./roster.js";
 import { field, footballGate } from "../src/map.js";
 import { teams } from "../src/arena.js";
@@ -141,7 +142,10 @@ export function createFootball(peers, send) {
               score.red,
           });
           kickoff(false);
-          if (score[team] >= 5) pause = 55;
+          if (score[team] >= 5) {
+            pause = 55;
+            report(peers, send, "football", (q) => q.team === team);
+          }
           break;
         }
         ball.x = field + side * 15.15;

@@ -1,3 +1,5 @@
+import Race, { RaceStatus } from "./Race.jsx";
+import { mountainZ } from "./map";
 import JumpClub, { JumpStatus } from "./JumpClub";
 import { spinner } from "./map";
 import EggGame, { EggScore } from "./EggGame";
@@ -27,20 +29,23 @@ function Spectator({
   football,
   eggMode,
   jumping,
+  racing,
 }) {
   const last = React.useRef(""),
     focus = React.useRef({ x: 0, z: 0 }),
     target = React.useMemo(
       () =>
-        jumping
-          ? [spinner, 0, 0]
-          : eggMode
-            ? [bowl, 0, 0]
-            : fragile
-              ? [tower, 10, 0]
-              : arena
-                ? [football ? field : center, 0, 0]
-                : [0, 0, 0],
+        racing
+          ? [0, 8, mountainZ]
+          : jumping
+            ? [spinner, 0, 0]
+            : eggMode
+              ? [bowl, 0, 0]
+              : fragile
+                ? [tower, 10, 0]
+                : arena
+                  ? [football ? field : center, 0, 0]
+                  : [0, 0, 0],
       [arena],
     );
   function track(e) {
@@ -98,7 +103,9 @@ function Spectator({
       <color attach="background" args={["#121c35"]} />
       <hemisphereLight args={["#f0f3ff", "#9994b2", 1.65]} />
       <directionalLight position={[6, 12, 8]} intensity={1.7} />
-      {jumping ? (
+      {racing ? (
+        <Race />
+      ) : jumping ? (
         <JumpClub />
       ) : eggMode ? (
         <EggGame />
@@ -115,7 +122,7 @@ function Spectator({
       <OrbitControls
         target={target}
         onChange={track}
-        maxDistance={arena ? 41 : 600}
+        maxDistance={racing ? 80 : arena ? 41 : 600}
         maxPolarAngle={1.54}
       />
     </>
@@ -221,7 +228,16 @@ export default function Admin() {
             Наблюдать · Клуб прыгунов
           </button>
         )}
-        {arena?.mode === "jump" ? (
+        {!arena && (
+          <button onClick={() => send("enter", { mode: "race" })}>
+            Наблюдать · Покорение вершины
+          </button>
+        )}
+        {arena?.mode === "race" ? (
+          <section>
+            <RaceStatus />
+          </section>
+        ) : arena?.mode === "jump" ? (
           <section>
             <JumpStatus />
           </section>
@@ -301,13 +317,15 @@ export default function Admin() {
           key={revision + String(!!arena)}
           camera={{
             position: arena
-              ? arena.mode === "jump"
-                ? [spinner, 23, 20]
-                : arena.mode === "eggs"
-                  ? [bowl, 32, 23]
-                  : arena.mode === "floor"
-                    ? [tower, 28, 30]
-                    : [arena.mode === "football" ? field : center, 26, 21]
+              ? arena.mode === "race"
+                ? [48, 45, mountainZ + 32]
+                : arena.mode === "jump"
+                  ? [spinner, 23, 20]
+                  : arena.mode === "eggs"
+                    ? [bowl, 32, 23]
+                    : arena.mode === "floor"
+                      ? [tower, 28, 30]
+                      : [arena.mode === "football" ? field : center, 26, 21]
               : [12, 23, 27],
             far: 1600,
           }}
@@ -316,6 +334,7 @@ export default function Admin() {
             color={color}
             brush={brush}
             arena={!!arena}
+            racing={arena?.mode === "race"}
             jumping={arena?.mode === "jump"}
             eggMode={arena?.mode === "eggs"}
             fragile={arena?.mode === "floor"}

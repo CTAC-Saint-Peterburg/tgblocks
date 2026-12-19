@@ -1,3 +1,4 @@
+import { Crown } from "./Race.jsx";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -25,6 +26,7 @@ import {
   field,
   bowl,
   spinner,
+  mountainZ,
 } from "./map";
 function terrainPage(px, pz, endX, endZ, step) {
   const positions = [],
@@ -91,6 +93,11 @@ function Gates() {
     <>
       {portals.map(([x, z], i) => (
         <group position={[x, 0.12, z]} rotation-y={Math.atan2(-x, -z)} key={x}>
+          {i === 5 && (
+            <group position-y={5.5}>
+              <Crown />
+            </group>
+          )}
           {i === 4 && (
             <group position-y={5.8}>
               <mesh>
@@ -147,7 +154,16 @@ function Gates() {
             <meshBasicMaterial
               transparent
               opacity={0.78}
-              color={["#6ce782", "#54ddf5", "#ff78ac", "#ffcb52", "#a987ff"][i]}
+              color={
+                [
+                  "#6ce782",
+                  "#54ddf5",
+                  "#ff78ac",
+                  "#ffcb52",
+                  "#a987ff",
+                  "#ff824e",
+                ][i]
+              }
             />
           </mesh>
           {Array.from({ length: 15 }, (_, j) => (
@@ -335,6 +351,12 @@ export function LunarWorld() {
         </group>
       )}
       <Landscape />
+      {shown(0, mountainZ, 5) && (
+        <mesh position={[0, 0, mountainZ]}>
+          <sphereGeometry args={[49, 36, 16]} />
+          <meshStandardMaterial color="#965846" side={DoubleSide} />
+        </mesh>
+      )}
       {shown(spinner, 0, 4) && (
         <mesh position={[spinner, 0, 0]}>
           <sphereGeometry args={[30, 36, 16]} />

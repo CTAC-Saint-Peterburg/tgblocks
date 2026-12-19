@@ -108,7 +108,42 @@ export function requestAsset(id, manual = false) {
   waiting.add(id);
   send("asset", { id });
 }
+export function readLocal(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+export const progressKey = "tg.progress.v1";
 export function connect(url, nick) {
+  function record(m) {
+    if (admin) return;
+    try {
+      const all = readLocal(progressKey, {});
+      const server = (all[url] ??= { visits: 0, modes: {} });
+      server.last = Date.now();
+      if (m.type === "welcome") {
+        server.name = m.serverName || url;
+        server.visits++;
+        writeLocal("tg.nick", JSON.stringify(nick));
+      } else {
+        const row = (server.modes[m.mode] ??= {
+          entries: 0,
+          rounds: 0,
+          wins: 0,
+        });
+        if (m.type === "arena") row.entries++;
+        else {
+          row.rounds++;
+          if (m.win) row.wins++;
+        }
+      }
+      writeLocal(progressKey, JSON.stringify(all));
+    } catch {
+      notify("Не удалось сохранить статистику");
+    }
+  }
   socket?.close();
   upload = null;
   waiting.clear();
@@ -179,14 +214,25 @@ export function connect(url, nick) {
         });
         break;
       }
+      case "roundResult":
+        record(m);
+        break;
       case "teams":
       case "arena":
+        if (
+          m.type === "arena" &&
+          !m.watch &&
+          useNet.getState().arena?.mode !== m.mode
+        )
+          record(m);
         for (const id of Object.values(m.models)) requestAsset(id, true);
         if (m.type === "teams")
           update({ gate: m.models, gateMode: m.mode || "battle" });
         else
           update({
             arena: m,
+            race:
+              m.mode === "race" ? { ...m, received: performance.now() } : null,
             jump:
               m.mode === "jump" ? { ...m, received: performance.now() } : null,
             eggMatch: m.match || null,
@@ -212,6 +258,7 @@ export function connect(url, nick) {
           eggMatch: null,
           arena: null,
           jump: null,
+          race: null,
           gate: null,
           players: [],
           ball: null,
@@ -250,6 +297,7 @@ export function connect(url, nick) {
         }));
         break;
       case "welcome":
+        record(m);
       case "world":
         installMap(m.world);
         update((s) => ({
@@ -264,6 +312,7 @@ export function connect(url, nick) {
         for (const p of m.players) if (p.weapon) requestAsset(p.weapon);
         update({
           players: m.players,
+          race: m.race ? { ...m.race, received: performance.now() } : null,
           jump: m.jump ? { ...m.jump, received: performance.now() } : null,
           eggMatch: m.eggMatch || null,
           floor: m.floor || null,

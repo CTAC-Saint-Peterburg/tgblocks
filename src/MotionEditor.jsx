@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Canvas } from "@react-three/fiber";
@@ -72,16 +73,20 @@ export default function MotionEditor({ cells, motion, close, apply }) {
   const [a, b, c, d] = clip.curve;
   return createPortal(
     <div className="motion-mask">
-      <section role="dialog" aria-label="Анимация предмета" className="motion">
+      <section
+        role="dialog"
+        aria-label={i18n.t("Анимация предмета")}
+        className="motion"
+      >
         <header>
-          <strong>Анимация и действия</strong>
-          <button onClick={close}>Отмена</button>
+          <strong>{i18n.t("Анимация и действия")}</strong>
+          <button onClick={close}>{i18n.t("Отмена")}</button>
           <button
             className="accept"
             disabled={record}
             onClick={() => apply({ tool, clips })}
           >
-            Применить
+            {i18n.t("Применить")}
           </button>
         </header>
         <div className="motion-grid">
@@ -121,10 +126,10 @@ export default function MotionEditor({ cells, motion, close, apply }) {
             </div>
             <div className="controls">
               <button className="accept" onClick={record ? stop : start}>
-                {record ? "■ Стоп" : "● Запись"}
+                {record ? i18n.t("■ Стоп") : i18n.t("● Запись")}
               </button>
               <button onClick={() => toggle(!rotate)}>
-                {rotate ? "Вращение" : "Сдвиг"} ⇄
+                {rotate ? i18n.t("Вращение") : i18n.t("Сдвиг")} ⇄
               </button>
               <button
                 disabled={record}
@@ -133,12 +138,12 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                   play(performance.now());
                 }}
               >
-                ▶ Повтор
+                {i18n.t("▶ Повтор")}
               </button>
             </div>
             {record ? (
               <>
-                <p>Ведите по модели или меняйте координаты</p>
+                <p>{i18n.t("Ведите по модели или меняйте координаты")}</p>
                 {["X", "Y", "Z", "RX", "RY", "RZ"].map((key, i) => (
                   <label key={key}>
                     {key}
@@ -158,13 +163,13 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                   </label>
                 ))}
                 <button onClick={() => recordPoint(neutral)}>
-                  В исходную позу
+                  {i18n.t("В исходную позу")}
                 </button>
               </>
             ) : (
               <>
                 <label>
-                  Кадр
+                  {i18n.t("Кадр")}
                   <input
                     ref={timeline}
                     type="range"
@@ -174,28 +179,29 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                     defaultValue={1}
                     onChange={(e) => scrub(+e.target.value)}
                   />
-                  {clip.frames.length} точек
+                  {clip.frames.length} {i18n.t("точек")}
                 </label>
                 <p>
-                  После применения сохраните предмет. В бою используется
-                  последняя сохранённая модель для выбранного слота.
+                  {i18n.t(
+                    "После применения сохраните предмет. В бою используется последняя сохранённая модель для выбранного слота.",
+                  )}
                 </p>
               </>
             )}
           </div>
           <fieldset disabled={record}>
             <label>
-              Слот арены
+              {i18n.t("Слот арены")}
               <select value={tool} onChange={(e) => setTool(e.target.value)}>
                 {tools.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}
+                    {i18n.t(t.name)}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Команда API
+              {i18n.t("Команда API")}
               <select
                 value={event}
                 onChange={(e) => {
@@ -203,13 +209,19 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                   scrub(1);
                 }}
               >
-                <option value="use">Выстрел / действие · use</option>
-                <option value="reloadTool">Перезарядка · reloadTool</option>
-                <option value="reloadDone">Готово · reloadDone</option>
+                <option value="use">
+                  {i18n.t("Выстрел / действие · use")}
+                </option>
+                <option value="reloadTool">
+                  {i18n.t("Перезарядка · reloadTool")}
+                </option>
+                <option value="reloadDone">
+                  {i18n.t("Готово · reloadDone")}
+                </option>
               </select>
             </label>
             <label>
-              Длительность
+              {i18n.t("Длительность")}
               <input
                 type="range"
                 min="60"
@@ -218,7 +230,7 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                 value={clip.duration}
                 onChange={(e) => update({ duration: +e.target.value })}
               />
-              {clip.duration} мс
+              {clip.duration} {i18n.t("мс")}
             </label>
             <label>
               <input
@@ -226,10 +238,10 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                 checked={!!clip.flash}
                 onChange={(e) => update({ flash: e.target.checked })}
               />
-              Вспышка ствола
+              {i18n.t("Вспышка ствола")}
             </label>
             <label>
-              Скрыть цвет
+              {i18n.t("Скрыть цвет")}
               <select
                 style={{
                   borderLeft: "12px solid " + (clip.hide || "transparent"),
@@ -243,7 +255,7 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                   })
                 }
               >
-                <option value="">Не скрывать</option>
+                <option value="">{i18n.t("Не скрывать")}</option>
                 {[...new Set(Object.values(cells))].map((color) => (
                   <option key={color} value={color} style={{ color }}>
                     {color}
@@ -254,7 +266,7 @@ export default function MotionEditor({ cells, motion, close, apply }) {
             {clip.hide &&
               ["start", "end"].map((key, i) => (
                 <label key={key}>
-                  {i ? "До" : "От"}
+                  {i ? i18n.t("До") : i18n.t("От")}
                   <input
                     type="range"
                     min={i ? clip.start : 0}
@@ -266,7 +278,7 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                   {Math.round(clip[key] * 100)}%
                 </label>
               ))}
-            <h4>Кривая Безье</h4>
+            <h4>{i18n.t("Кривая Безье")}</h4>
             <svg viewBox="0 0 100 100">
               <path
                 d={`M0 100 L${a * 100} ${100 - b * 100} M100 0 L${c * 100} ${100 - d * 100}`}
@@ -304,7 +316,7 @@ export default function MotionEditor({ cells, motion, close, apply }) {
                 set({ ...clips, [event]: defaultClips(tool)[event] })
               }
             >
-              Вернуть стандартную запись
+              {i18n.t("Вернуть стандартную запись")}
             </button>
           </fieldset>
         </div>

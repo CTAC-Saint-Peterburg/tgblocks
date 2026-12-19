@@ -17,6 +17,7 @@ export const portals = [
   [6, -8],
   [11, -5],
   [13, 0],
+  [11, 5],
 ];
 export const center = 250,
   shell = 67;
@@ -33,7 +34,11 @@ export const eggGate = (x, z) =>
 export const spinner = -300;
 export const jumpGate = (x, z) =>
   Math.hypot(x - 13, z) < 1.6 || Math.hypot(x - spinner, z) < 30;
+export const mountainZ = 200;
+export const raceGate = (x, z) =>
+  Math.hypot(x - 11, z - 5) < 1.6 || Math.hypot(x, z - mountainZ) < 49;
 export const nearGate = (x, z) =>
+  raceGate(x, z) ||
   jumpGate(x, z) ||
   eggGate(x, z) ||
   floorGate(x, z) ||
