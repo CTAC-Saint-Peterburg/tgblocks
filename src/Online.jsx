@@ -1,3 +1,6 @@
+import { names } from "./eggs";
+import { EggCarrier } from "./EggGame";
+import { Weapon } from "./Motion";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -5,6 +8,7 @@ import { Vector3 } from "three";
 import {
   admin,
   spawnItem,
+  send,
   useNet,
   nearby,
   connect,
@@ -116,6 +120,10 @@ function Remote({ player }) {
     legs = useRef({}),
     target = useMemo(() => new Vector3(), []);
   const asset = useNet((s) => s.assets[player.asset]);
+  const carrying = useNet(
+    (s) =>
+      s.arena?.carriers && Object.values(s.arena.carriers).includes(player.id),
+  );
   useEffect(() => {
     ref.current.position.set(player.x, player.y, player.z);
   }, [player.id]);
@@ -132,18 +140,62 @@ function Remote({ player }) {
   });
   return (
     <group ref={ref} name={player.nick}>
+      {player.mode === "eggs" ? (
+        <EggCarrier id={player.id} team={player.team} />
+      ) : (
+        player.team &&
+        player.team !== "solo" && (
+          <mesh position-y={1.3}>
+            <boxGeometry args={[0.68, 0.22, 0.35]} />
+            <meshBasicMaterial
+              color={player.team === "red" ? "#ff5264" : "#399aff"}
+            />
+          </mesh>
+        )
+      )}
+      {player.weapon && (
+        <group position={[0.36, 1.3, 0.52]} scale={0.045} rotation-y={Math.PI}>
+          <Weapon id={player.id} asset={player.weapon} />
+        </group>
+      )}
+      {carrying && (
+        <mesh position-y={2.75}>
+          <octahedronGeometry args={[0.24]} />
+          <meshBasicMaterial color="#ffdc65" />
+        </mesh>
+      )}
       {player.asset && !asset ? (
         <Missing asset={player.asset} position={[0, 0.5, 0]} />
       ) : (
-        <Avatar model={asset || standardSkin} legs={legs} />
+        <Avatar
+          model={asset || standardSkin}
+          legs={legs}
+          crouch={player.mode === "jump" && player.crouch}
+        />
       )}
       <Html
         center
-        position={[0, 2.3, 0]}
+        position={[0, player.mode === "eggs" ? 3.34 : 2.3, 0]}
         zIndexRange={[2, 0]}
         style={{ pointerEvents: "none" }}
       >
-        <span className="nickname">{player.nick}</span>
+        <span className="nickname">
+          {player.team && player.team !== "solo" && (
+            <b
+              style={{
+                color:
+                  player.team === "yellow"
+                    ? "#ffd14b"
+                    : player.team === "red"
+                      ? "#ff6868"
+                      : "#70bdff",
+              }}
+            >
+              {player.mode === "eggs" ? names[player.team] : player.team} ·{" "}
+            </b>
+          )}
+          {player.nick}
+        </span>
       </Html>
     </group>
   );
@@ -153,6 +205,7 @@ const Item = React.memo(function Item({ object }) {
   const boxes = useMemo(
     () =>
       data &&
+      !data.cells &&
       pack(data, [20, 20, 20]).map((b) => [
         b.x + b.w / 2 - 10,
         b.y + b.h / 2 - 10,
@@ -165,6 +218,21 @@ const Item = React.memo(function Item({ object }) {
     [data],
   );
   const pos = [object.x, object.y, object.z];
+  if (data?.cells)
+    return (
+      <group
+        position={pos}
+        scale={0.05}
+        onClick={(e) => {
+          if (e.delta < 6) {
+            e.stopPropagation();
+            send("activate", { id: object.id });
+          }
+        }}
+      >
+        <Weapon asset={object.asset} id={object.id} />
+      </group>
+    );
   return boxes ? (
     <group position={pos} scale={0.05}>
       <Bricks boxes={boxes} />
@@ -174,7 +242,8 @@ const Item = React.memo(function Item({ object }) {
   );
 });
 export function Shared({ session }) {
-  const pending = useNet((s) => s.pending),
+  const arena = useNet((s) => !!s.arena),
+    pending = useNet((s) => s.pending),
     players = useNet((s) => s.players),
     id = useNet((s) => s.id),
     objects = useNet((s) => s.world.objects);
@@ -193,22 +262,22 @@ export function Shared({ session }) {
   }, [session, objects]);
   return (
     <>
-      {cubes.length > 0 && <Bricks boxes={cubes} />}
-      {pending.map((o) => (
-        <Missing key={o.id} position={[o.x, o.y, o.z]} />
-      ))}
-      {objects
-        .filter((o) => o.asset)
-        .map((o) => (
-          <Item key={o.id} object={o} />
-        ))}
+      {!arena && cubes.length > 0 && <Bricks boxes={cubes} />}
+      {!arena &&
+        pending.map((o) => <Missing key={o.id} position={[o.x, o.y, o.z]} />)}
+      {!arena &&
+        objects
+          .filter((o) => o.asset)
+          .map((o) => <Item key={o.id} object={o} />)}
       {players
         .filter(
           (p) =>
             p.id !== id &&
-            (admin ||
+            !p.dead &&
+            (arena ||
+              admin ||
               Math.hypot(p.x - session.position[0], p.z - session.position[2]) <
-                30),
+                145),
         )
         .map((p) => (
           <Remote key={p.id} player={p} />
@@ -217,18 +286,25 @@ export function Shared({ session }) {
   );
 }
 const library = "tg.items.v1";
+import { templates } from "./equipment";
 export function items() {
   try {
-    return JSON.parse(localStorage.getItem(library)) || [];
+    const own = JSON.parse(localStorage.getItem(library)) || [];
+    return [
+      ...own,
+      ...templates.filter((t) => !own.some((i) => i.name === t.name)),
+    ];
   } catch {
     return [];
   }
 }
-export function saveItem(name, cells) {
-  const list = items().filter((i) => i.name !== name);
-  writeLocal(library, JSON.stringify([{ name, cells }, ...list]));
+export function saveItem(name, cells, motion) {
+  const list = (JSON.parse(localStorage.getItem(library)) || []).filter(
+    (i) => i.name !== name,
+  );
+  writeLocal(library, JSON.stringify([{ name, cells, ...motion }, ...list]));
 }
-function Preview({ cells }) {
+export function Preview({ cells }) {
   const ref = useRef();
   useEffect(() => {
     const ctx = ref.current.getContext("2d");
@@ -313,7 +389,7 @@ export function Inventory({ session }) {
                     Math.min(5, 2.3 / Math.tan(Math.max(0.01, session.pitch))),
                   );
                 spawnItem(
-                  i.cells,
+                  i,
                   x - Math.sin(session.yaw) * d,
                   z - Math.cos(session.yaw) * d,
                 );

@@ -1,13 +1,48 @@
 export const plots = [
-  { id: "01", x: 0, z: -16 },
-  { id: "02", x: -18, z: -16 },
-  { id: "03", x: 18, z: -16 },
+  { id: "01", x: 0, z: -28 },
+  { id: "02", x: -18, z: -28 },
+  { id: "03", x: 18, z: -28 },
 ];
-export const hub = 9;
+export const hub = 18;
 export const plateHeight = 0.16;
 export const signPoint = (p) => [p.x, 1.58, p.z + 5.52];
-const step = 1,
-  edge = 54;
+const step = 1;
+export const limit = 400,
+  chunkSize = 10,
+  maxRadius = 80;
+export const chunk = (v) => Math.floor(v / chunkSize);
+export const portals = [
+  [-6, -8],
+  [0, -10],
+  [6, -8],
+  [11, -5],
+  [13, 0],
+];
+export const center = 250,
+  shell = 67;
+export const inArena = (x, z) => Math.hypot(x - center, z) <= shell;
+export const field = -200;
+export const footballGate = (x, z) =>
+  Math.hypot(x + 6, z + 8) < 1.6 || Math.hypot(x - field, z) < 28;
+export const tower = 120;
+export const floorGate = (x, z) =>
+  Math.hypot(x - 6, z + 8) < 1.6 || Math.hypot(x - tower, z) < 32;
+export const bowl = -100;
+export const eggGate = (x, z) =>
+  Math.hypot(x - 11, z + 5) < 1.6 || Math.hypot(x - bowl, z) < 30;
+export const spinner = -300;
+export const jumpGate = (x, z) =>
+  Math.hypot(x - 13, z) < 1.6 || Math.hypot(x - spinner, z) < 30;
+export const nearGate = (x, z) =>
+  jumpGate(x, z) ||
+  eggGate(x, z) ||
+  floorGate(x, z) ||
+  footballGate(x, z) ||
+  inArena(x, z) ||
+  portals.some(([a, b]) => Math.hypot(x - a, z - b) < 1.6);
+export const visible = (view, o) =>
+  Math.max(Math.abs(chunk(o.x) - view.cx), Math.abs(chunk(o.z) - view.cz)) <=
+  view.radius;
 export const craters = [
   [5, 0, 2.1],
   [-6, 3, 2.7],
@@ -30,6 +65,12 @@ export function elevation(x, z) {
     return 0;
   let y =
     0.075 * Math.sin(x * 1.35 + z * 0.8) + 0.06 * Math.cos(z * 0.75 - x * 0.53);
+  if (Math.max(Math.abs(x), Math.abs(z)) > 48)
+    return (
+      y +
+      1.6 * Math.sin(x * 0.06) * Math.cos(z * 0.08) +
+      0.6 * Math.cos(x * 0.17 + z * 0.13)
+    );
   for (const [cx, cz, r] of craters) {
     const t = Math.hypot((x - cx) * 1.08, z - cz) / r;
     if (t < 1.38)

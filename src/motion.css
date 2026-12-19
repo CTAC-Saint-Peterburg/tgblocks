@@ -1,0 +1,141 @@
+.motion-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #080913c9;
+  display: grid;
+  place-items: center;
+  color: #f6f4ff;
+  font:
+    14px Arial,
+    sans-serif;
+}
+.motion {
+  width: min(850px, 98vw);
+  max-height: 96dvh;
+  background: #212337;
+  border: 1px solid #47455e;
+  border-radius: 20px;
+  overflow: auto;
+  padding: 0 16px 16px;
+  touch-action: pan-y;
+}
+.motion header,
+.motion .controls,
+.motion label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.motion header {
+  height: auto;
+  position: sticky;
+  top: 0;
+  background: #212337;
+  padding: 14px 0;
+  z-index: 1;
+}
+.motion strong {
+  margin-right: auto;
+}
+.motion button,
+.motion select {
+  background: #373a54;
+  border: 0;
+  border-radius: 9px;
+  color: white;
+  padding: 10px;
+  font-size: 13px;
+  cursor: pointer;
+  max-width: 100%;
+}
+.motion button:hover,
+.motion .accept {
+  background: #ba9bff;
+  color: #1a1529;
+}
+.motion-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.motion .stage {
+  height: clamp(170px, 36vh, 340px);
+  background: #121523;
+  border-radius: 14px;
+  touch-action: none;
+  margin-bottom: 12px;
+}
+.motion label {
+  margin-bottom: 8px;
+  min-height: 26px;
+  font-size: 13px;
+}
+.motion input[type="range"] {
+  accent-color: #ba9bff;
+  min-width: 40px;
+  flex: 1;
+}
+.motion select {
+  margin-left: auto;
+}
+.motion fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.motion p {
+  color: #abaecb;
+  line-height: 1.55;
+}
+.motion svg {
+  width: 105px;
+  background: #17192b;
+  float: left;
+  margin-right: 12px;
+}
+.motion h4 {
+  margin: 14px 0;
+}
+@media (max-width: 680px) {
+  .motion-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .motion .stage {
+    height: 210px;
+  }
+  .motion strong {
+    width: 100%;
+  }
+  .motion header {
+    padding: 8px 0;
+  }
+  .motion button {
+    padding: 9px;
+  }
+}
+.motion-open {
+  background: #39304e;
+  border: 1px solid #6b5887;
+  border-radius: 8px;
+  color: #dac7ff;
+  font-size: 13px;
+  font-weight: bold;
+  padding: 10px 8px;
+}
+.motion fieldset label {
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.motion fieldset select {
+  min-width: 0;
+}
+.motion input[type="range"] {
+  width: 60px;
+}
+.motion fieldset input[type="checkbox"] {
+  accent-color: #ba9bff;
+  width: 18px;
+  height: 18px;
+}

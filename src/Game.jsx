@@ -1,3 +1,9 @@
+import JumpClub from "./JumpClub";
+import { spinner } from "./map";
+import EggGame, { EggCarrier } from "./EggGame";
+import Fragile from "./Fragile";
+import Football from "./Football";
+import { field } from "./map";
 import React, {
   useCallback,
   useEffect,
@@ -18,10 +24,13 @@ import { useZoom } from "./useZoom";
 import "./game.css";
 import { Shared, Inventory } from "./Online";
 import { send, useNet, leave, requestAsset } from "./network";
+import { Battle, Held, FightUI } from "./Battle";
+import { tools, canStand, floorAt } from "./arena";
+import { limit, nearGate } from "./map";
 import { Raycaster } from "three";
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-export function Avatar({ model, legs }) {
+export function Avatar({ model, legs, crouch = false }) {
   const packed = useMemo(
     () =>
       parts.map(([id, , dim, center]) => {
@@ -39,6 +48,25 @@ export function Avatar({ model, legs }) {
       }),
     [model],
   );
+  const bend = useRef(0);
+  useFrame((_, dt) => {
+    if (!crouch && !bend.current) return;
+    bend.current +=
+      ((crouch ? 1 : 0) - bend.current) * (1 - Math.exp(-dt * 30));
+    if (!crouch && bend.current < 0.002) bend.current = 0;
+    const k = bend.current;
+    for (const { id, at } of packed) {
+      const bone = legs.current[id];
+      if (!bone) continue;
+      bone.position.y = at[1] - 9.92 * k;
+      if (id.endsWith("Leg")) bone.rotation.x = -1.396 * k;
+      else {
+        bone.position.z = at[2] + (id === "head" ? 3 : 1.5) * k;
+        bone.rotation.x =
+          (id === "torso" ? 0.26 : id === "head" ? 0 : 0.65) * k;
+      }
+    }
+  });
   return (
     <bone scale={1 / 16}>
       {packed.map(({ id, boxes, at }) => (
@@ -56,7 +84,22 @@ export function Avatar({ model, legs }) {
     </bone>
   );
 }
-function World({ model, input, onFocus, session }) {
+function World({ model, input, onFocus, session, first, tool }) {
+  const football = useNet((s) => s.arena?.mode === "football"),
+    eggMode = useNet((s) => s.arena?.mode === "eggs"),
+    jumping = useNet((s) => s.arena?.mode === "jump"),
+    fragile = useNet(
+      (s) => s.arena?.mode === "floor" || s.arena?.mode === "jump",
+    ),
+    combat = useNet((s) => s.arena?.mode === "battle"),
+    gate = useNet((s) => !!s.gate);
+  const id = useNet((s) => s.id),
+    team = useNet((s) => s.arena?.team);
+  const crouch = useNet(
+    (s) =>
+      s.arena?.mode === "jump" && s.players.find((p) => p.id === s.id)?.crouch,
+  );
+  const fps = !eggMode && !fragile && (first || combat);
   const actor = useRef(),
     shadow = useRef(),
     legs = useRef({}),
@@ -68,6 +111,13 @@ function World({ model, input, onFocus, session }) {
   useEffect(() => {
     function retry(e) {
       if (e.button !== 0) return;
+      if (
+        useNet.getState().arena?.mode === "battle" &&
+        e.pointerType === "mouse"
+      ) {
+        input.press = true;
+        return;
+      }
       const ray = new Raycaster(
         camera.position,
         camera.getWorldDirection(new Vector3()),
@@ -83,7 +133,7 @@ function World({ model, input, onFocus, session }) {
     }
     gl.domElement.addEventListener("click", retry);
     return () => gl.domElement.removeEventListener("click", retry);
-  }, [scene, gl, camera]);
+  }, [scene, gl, camera, input]);
   const target = useMemo(() => new Vector3(), []);
   const scale = useCallback(
     (f) => {
@@ -103,23 +153,28 @@ function World({ model, input, onFocus, session }) {
     const el = gl.domElement;
     let last = null;
     const down = (e) => {
-      if (e.pointerType === "mouse" && e.button === 0) {
-        last = [e.clientX, e.clientY];
+      if (
+        (fps || e.pointerType === "mouse") &&
+        (e.isPrimary || e.pointerType === "touch") &&
+        e.button === 0
+      ) {
+        last = [e.clientX, e.clientY, e.pointerId];
         el.setPointerCapture(e.pointerId);
       }
     };
     const move = (e) => {
-      if (last && e.pointerType === "mouse") {
+      if (last && last[2] === e.pointerId) {
         input.yaw -= (e.clientX - last[0]) * 0.005;
         input.pitch = clamp(
           input.pitch + (e.clientY - last[1]) * 0.005,
-          -0.25,
-          1.05,
+          -1.25,
+          1.45,
         );
-        last = [e.clientX, e.clientY];
+        last = [e.clientX, e.clientY, e.pointerId];
       }
     };
-    const end = () => {
+    const end = (e) => {
+      if (last && e.pointerId !== last[2]) return;
       last = null;
     };
     const events = {
@@ -133,13 +188,56 @@ function World({ model, input, onFocus, session }) {
     return () => {
       for (const [k, f] of Object.entries(events)) el.removeEventListener(k, f);
     };
-  }, [gl, input]);
+  }, [gl, input, fps]);
   useFrame((_, delta) => {
     const dt = Math.min(0.05, delta),
       p = actor.current.position,
       k = input.keys;
+    const state = useNet.getState();
+    // Do not consume a destination in the previous scene during a React transition.
+    if (
+      eggMode !== (state.arena?.mode === "eggs") ||
+      jumping !== (state.arena?.mode === "jump") ||
+      fragile !==
+        (state.arena?.mode === "floor" || state.arena?.mode === "jump") ||
+      football !== (state.arena?.mode === "football") ||
+      combat !== (state.arena?.mode === "battle")
+    )
+      return;
+    if (state.teleport) {
+      p.fromArray(state.teleport.position);
+      input.yaw = jumping ? Math.atan2(p.x - spinner, p.z) : state.teleport.yaw;
+      input.pitch = jumping
+        ? 0.86
+        : state.arena?.mode === "eggs"
+          ? 0.74
+          : state.arena?.mode === "floor"
+            ? 0.65
+            : state.arena?.mode === "football"
+              ? 0.26
+              : 0;
+      actor.current.rotation.y = input.yaw + Math.PI;
+      velocity.current = 0;
+      input.entering = false;
+      input.fire = false;
+      input.press = false;
+      input.duck = false;
+      input.jump = false;
+      useNet.setState({ teleport: null });
+    }
+    const self = state.players.find((q) => q.id === state.id);
+    if (gate || (!fragile && self?.dead)) return;
+    actor.current.visible = !fps;
+    shadow.current.visible = !fragile;
+
+    const floorFor = (x, z) =>
+      football
+        ? 0
+        : combat
+          ? floorAt(state.arena.edits, x, p.y + 0.02, z)
+          : groundHeight(x, z);
     const yaw = (input.yaw -= input.look.x * 2.5 * dt);
-    input.pitch = clamp(input.pitch + input.look.y * 1.6 * dt, -0.25, 1.05);
+    input.pitch = clamp(input.pitch + input.look.y * 1.6 * dt, -1.25, 1.45);
     let x =
       input.move.x +
       Number(k.has("KeyD") || k.has("ArrowRight")) -
@@ -154,22 +252,96 @@ function World({ model, input, onFocus, session }) {
     z /= norm;
     const dx = x * Math.cos(yaw) + z * Math.sin(yaw),
       dz = z * Math.cos(yaw) - x * Math.sin(yaw);
-    const grounded = p.y <= groundHeight(p.x, p.z) + 0.01;
+    if (fragile || eggMode) {
+      if (!self) return;
+      const follow = self.dead
+        ? state.players.find((q) => !q.dead) || self
+        : self;
+      actor.current.visible = !self.dead;
+      if (
+        !self.dead &&
+        (performance.now() - lastSent.current > 55 ||
+          input.jump ||
+          input.changed)
+      ) {
+        send("steer", {
+          dx,
+          dz,
+          jump: input.jump,
+          crouch:
+            jumping &&
+            (input.duck ||
+              k.has("KeyC") ||
+              k.has("ShiftLeft") ||
+              k.has("ShiftRight")),
+        });
+        input.changed = false;
+        lastSent.current = performance.now();
+      }
+      input.jump = false;
+      target.set(follow.x, follow.y, follow.z);
+      if (p.distanceToSquared(target) > 100) p.copy(target);
+      else p.lerp(target, 1 - Math.exp(-dt * 26));
+      session.position = p.toArray(session.position);
+      actor.current.rotation.y = follow.yaw;
+      phase.current += dt * 10;
+      legs.current.leftLeg.rotation.x =
+        speed > 0.05 ? Math.sin(phase.current) * 0.5 : 0;
+      legs.current.rightLeg.rotation.x = -legs.current.leftLeg.rotation.x;
+      camera.userData.followHeight = p.y;
+      input.pitch = clamp(input.pitch, 0.35, 1.38);
+      const distance = jumping
+          ? clamp(input.distance * (camera.aspect < 1 ? 2.65 : 1.78), 7, 18)
+          : eggMode
+            ? clamp(input.distance * (camera.aspect < 1 ? 1.8 : 1.32), 6, 16)
+            : clamp(input.distance, 5, 11),
+        radius = distance * Math.cos(input.pitch);
+      camera.position.set(
+        p.x + Math.sin(yaw) * radius,
+        p.y + 1 + distance * Math.sin(input.pitch),
+        p.z + Math.cos(yaw) * radius,
+      );
+      camera.lookAt(p.x, p.y + 1, p.z);
+      return;
+    }
+    const grounded = p.y <= floorFor(p.x, p.z) + 0.01;
     if (speed > 0.04) {
-      p.x = clamp(p.x + dx * dt * 3.4, -36, 36);
-      p.z = clamp(p.z + dz * dt * 3.4, -36, 36);
+      const nx = football
+          ? clamp(p.x + dx * dt * 4.8, field - 15.8, field + 15.8)
+          : clamp(p.x + dx * dt * 4.8, -limit, limit),
+        nz = football
+          ? clamp(p.z + dz * dt * 4.8, -9.8, 9.8)
+          : clamp(p.z + dz * dt * 4.8, -limit, limit);
+      if (!combat || canStand(state.arena.edits, nx, p.y, p.z)) p.x = nx;
+      if (!combat || canStand(state.arena.edits, p.x, p.y, nz)) p.z = nz;
       actor.current.rotation.y = Math.atan2(dx, dz);
       phase.current += dt * 9 * Math.min(1, speed);
     }
-    if (input.jump && grounded) velocity.current = 5.1;
+    if (input.jump && grounded) velocity.current = combat ? 6.1 : 5.1;
     input.jump = false;
     velocity.current -= 13 * dt;
-    const floor = groundHeight(p.x, p.z);
+    const floor = floorFor(p.x, p.z);
+    if (
+      combat &&
+      velocity.current > 0 &&
+      !canStand(state.arena.edits, p.x, p.y + velocity.current * dt, p.z)
+    )
+      velocity.current = 0;
     p.y = Math.max(floor, p.y + velocity.current * dt);
     if (p.y === floor) velocity.current = 0;
     if (performance.now() - lastSent.current > 65) {
-      send("move", { x: p.x, y: p.y, z: p.z, yaw: actor.current.rotation.y });
+      send("move", {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        yaw: fps ? yaw + Math.PI : actor.current.rotation.y,
+      });
       lastSent.current = performance.now();
+    }
+    if (!football && !combat && nearGate(p.x, p.z) && !input.entering) {
+      input.entering = true;
+      send("move", { x: p.x, y: p.y, z: p.z, yaw });
+      send("enter");
     }
     session.position = p.toArray(session.position);
     const swing =
@@ -189,9 +361,22 @@ function World({ model, input, onFocus, session }) {
     );
     camera.position.y = Math.max(
       camera.position.y,
-      groundHeight(camera.position.x, camera.position.z) + 0.3,
+      football ? 0.3 : groundHeight(camera.position.x, camera.position.z) + 0.3,
     );
-    camera.lookAt(target);
+    if (fps) {
+      camera.position.set(p.x, p.y + 1.65, p.z);
+      camera.rotation.set(-input.pitch, yaw, 0, "YXZ");
+    } else camera.lookAt(target);
+    if (
+      combat &&
+      (input.fire || input.press) &&
+      performance.now() >= (input.next || 0)
+    ) {
+      input.next =
+        performance.now() + tools.find((t) => t.id === tool).delay + 12;
+      input.press = false;
+      send("use", { tool, dir: camera.getWorldDirection(target).toArray() });
+    }
     aim.origin.copy(camera.position);
     camera.getWorldDirection(aim.direction);
     let near = null,
@@ -218,10 +403,32 @@ function World({ model, input, onFocus, session }) {
   return (
     <>
       <color attach="background" args={["#121c35"]} />
-      <fog attach="fog" args={["#30334b", 34, 79]} />
+      <fog
+        attach="fog"
+        args={[
+          combat ? "#a6cde2" : "#30334b",
+          combat ? 55 : 85,
+          combat ? 96 : 145,
+        ]}
+      />
       <hemisphereLight args={["#f0f3ff", "#9994b2", 1.65]} />
       <directionalLight position={[6, 12, 8]} intensity={1.7} />
-      <LunarWorld />
+      {jumping ? (
+        <JumpClub />
+      ) : eggMode ? (
+        <EggGame />
+      ) : fragile ? (
+        <Fragile />
+      ) : football ? (
+        <Football />
+      ) : combat ? (
+        <>
+          <Battle />
+          <Held tool={tool} />
+        </>
+      ) : (
+        <LunarWorld />
+      )}
       <Shared session={session} />
       <mesh ref={shadow} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[0.53, 20]} />
@@ -232,8 +439,9 @@ function World({ model, input, onFocus, session }) {
           depthWrite={false}
         />
       </mesh>
-      <group ref={actor} name="player">
-        <Avatar model={model} legs={legs} />
+      <group ref={actor} visible={!fps} name="player">
+        <Avatar model={model} legs={legs} crouch={crouch} />
+        {eggMode && <EggCarrier id={id} team={team} />}
       </group>
     </>
   );
@@ -284,6 +492,15 @@ function Stick({ label, value }) {
 export default function Game({ model, custom, skin, onSkin, session }) {
   const [{ near, aimed }, setFocus] = useState({ near: null, aimed: false }),
     [error, setError] = useState("");
+  const [first, setFirst] = useState(false),
+    [tool, select] = useState("pulse"),
+    football = useNet((s) => s.arena?.mode === "football"),
+    eggMode = useNet((s) => s.arena?.mode === "eggs"),
+    jumping = useNet((s) => s.arena?.mode === "jump"),
+    fragile = useNet(
+      (s) => s.arena?.mode === "floor" || s.arena?.mode === "jump",
+    ),
+    combat = useNet((s) => s.arena?.mode === "battle");
   const building = useBuilding(),
     revision = useNet((s) => s.revision),
     activePlot = useNet(
@@ -322,7 +539,11 @@ export default function Game({ model, custom, skin, onSkin, session }) {
     const down = (e) => {
       if (e.target.closest?.("select, input") && e.code.startsWith("Arrow"))
         return;
-      if (e.target.closest?.("select, input, button") && e.code === "Space")
+      if (
+        !jumping &&
+        e.target.closest?.("select, input, button") &&
+        e.code === "Space"
+      )
         return;
       if (
         ["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
@@ -330,13 +551,30 @@ export default function Game({ model, custom, skin, onSkin, session }) {
         )
       )
         e.preventDefault();
-      if (e.code === "KeyE" && !e.repeat) claim();
+      if (e.code === "KeyE" && !e.repeat) eggMode ? send("grab") : claim();
+      if (e.code === "KeyV") setFirst((f) => !f);
+      if (combat) {
+        if (e.code === "KeyR") send("reloadTool", { tool });
+        if (e.code === "KeyF") {
+          input.fire = true;
+          input.press = true;
+        }
+        if (/^Digit[1-5]$/.test(e.code))
+          select(tools[Number(e.key) - 1]?.id || "pulse");
+      }
+      if (jumping && !e.repeat) input.changed = true;
       input.keys.add(e.code);
       if (e.code === "Space" && !e.repeat) input.jump = true;
     };
-    const up = (e) => input.keys.delete(e.code),
+    const up = (e) => {
+        if (e.code === "KeyF") input.fire = false;
+        input.keys.delete(e.code);
+        if (jumping) input.changed = true;
+      },
       clear = () => {
         input.keys.clear();
+        input.duck = false;
+        input.fire = false;
         input.jump = false;
         for (const axis of [input.move, input.look]) axis.x = axis.y = 0;
       };
@@ -348,7 +586,7 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [input, claim]);
+  }, [input, claim, combat, tool, eggMode, jumping]);
   return (
     <section className="game-screen" aria-label="Игра">
       <Canvas
@@ -357,28 +595,43 @@ export default function Game({ model, custom, skin, onSkin, session }) {
         dpr={[1, 1.5]}
       >
         <World
+          first={first}
+          tool={tool}
           model={custom && skin === "custom" ? model : standardSkin}
           input={input}
           onFocus={setFocus}
           session={session}
         />
       </Canvas>
-      <Inventory session={session} />
-      <div className="game-skin">
-        <button onClick={leave}>Выйти</button>
-        <label htmlFor="skin">Персонаж</label>
-        <select
-          id="skin"
-          value={custom ? skin : "standard"}
-          onChange={(e) => onSkin(e.target.value)}
-        >
-          <option value="standard">Стандартный скин</option>
-          <option value="custom" disabled={!custom}>
-            Моя модель
-          </option>
-        </select>
-      </div>
-      {near && (
+      <FightUI input={input} tool={tool} select={select} />
+      {!eggMode && !fragile && !football && !combat && (
+        <>
+          <Inventory session={session} />
+          <button
+            className="face"
+            aria-label="Вид от первого лица"
+            aria-pressed={first}
+            onClick={() => setFirst((v) => !v)}
+          >
+            ☺
+          </button>
+          <div className="game-skin">
+            <button onClick={leave}>Выйти</button>
+            <label htmlFor="skin">Персонаж</label>
+            <select
+              id="skin"
+              value={custom ? skin : "standard"}
+              onChange={(e) => onSkin(e.target.value)}
+            >
+              <option value="standard">Стандартный скин</option>
+              <option value="custom" disabled={!custom}>
+                Моя модель
+              </option>
+            </select>
+          </div>
+        </>
+      )}
+      {!eggMode && !fragile && !football && !combat && near && (
         <button
           className="plot-prompt"
           disabled={near === activePlot || !Object.keys(building.cells).length}
@@ -398,6 +651,7 @@ export default function Game({ model, custom, skin, onSkin, session }) {
         </div>
       )}
       <span
+        hidden={fragile || eggMode}
         className={"crosshair " + (aimed ? "on-target" : "")}
         aria-hidden="true"
       >
@@ -409,14 +663,16 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       <div className="look-stick">
         <Stick label="Обзор" value={input.look} />
       </div>
-      <div className="interactions">
-        <button disabled aria-label="Первое взаимодействие (заглушка)">
-          ✧
-        </button>
-        <button disabled aria-label="Второе взаимодействие (заглушка)">
-          ☆
-        </button>
-      </div>
+      {!eggMode && !fragile && !football && !combat && (
+        <div className="interactions">
+          <button disabled aria-label="Первое взаимодействие (заглушка)">
+            ✧
+          </button>
+          <button disabled aria-label="Второе взаимодействие (заглушка)">
+            ☆
+          </button>
+        </div>
+      )}
       <button
         className="jump-button"
         aria-label="Прыжок"

@@ -1,3 +1,4 @@
+import MotionEditor from "./MotionEditor";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, ThemeProvider, createTheme } from "@mui/material";
@@ -52,6 +53,9 @@ function Tool({ icon, label, onClick, active, disabled }) {
   );
 }
 function App() {
+  const inMatch = useNet((s) => s.arena?.mode);
+  const [motion, setMotion] = useState({}),
+    [editing, edit] = useState(false);
   const [building, setBuilding] = useState(false);
   const id = useNet((s) => s.id),
     item = useItem(),
@@ -62,7 +66,7 @@ function App() {
     saved = useBuilding();
   const [session] = useState(() => ({
     position: [0, 0, 0],
-    yaw: 0.19,
+    yaw: 0,
     pitch: 0.12,
     distance: 6.3,
   }));
@@ -118,7 +122,7 @@ function App() {
       if (!count || !itemName.trim())
         return message("Укажите название и добавьте блоки");
       try {
-        saveItem(itemName.trim(), item.model.item);
+        saveItem(itemName.trim(), item.model.item, motion);
         message("Предмет сохранён");
       } catch {
         message("Не хватает места для предмета");
@@ -280,6 +284,7 @@ function App() {
                         const entry = items().find(
                           (i) => i.name === e.target.value,
                         );
+                        setMotion({ tool: entry?.tool, clips: entry?.clips });
                         setItemName(entry?.name || "");
                         s.change({
                           model: { item: entry?.cells || {} },
@@ -297,6 +302,24 @@ function App() {
                         <option key={i.name}>{i.name}</option>
                       ))}
                     </select>
+                    <button
+                      className="motion-open"
+                      disabled={!count}
+                      onClick={() => edit(true)}
+                    >
+                      Анимация и действия
+                    </button>
+                    {editing && (
+                      <MotionEditor
+                        cells={item.model.item}
+                        motion={motion}
+                        close={() => edit(false)}
+                        apply={(m) => {
+                          setMotion(m);
+                          edit(false);
+                        }}
+                      />
+                    )}
                   </>
                 )}
                 <label htmlFor="house-layer">
@@ -518,11 +541,21 @@ function App() {
         <span>
           <Icon name="mouse" size={15} />
           {tab === "game"
-            ? "WASD — движение · Пробел — прыжок · E — вызвать дом"
+            ? inMatch === "jump"
+              ? "Клуб прыгунов · Пробел — высокий прыжок · C или Shift — присесть"
+              : inMatch === "eggs"
+                ? "Гоголь-моголь · E — взять или положить яйцо · Пробел — прыжок"
+                : inMatch === "floor"
+                  ? "Хрупкий пол · WASD — движение · Пробел — прыжок"
+                  : inMatch === "football"
+                    ? "WASD — движение · Пробел — прыжок · Толкайте мяч в чужие ворота"
+                    : inMatch
+                      ? "1–5 — предмет · F — огонь · R — перезарядка · Пробел — прыжок"
+                      : "WASD — движение · V — вид · E — вызвать дом"
             : "Клик — действие · Перетаскивание — вращение"}
         </span>
         <span>
-          TG BLOCKS <i /> V2.0
+          TG BLOCKS <i /> V4.3
         </span>
       </footer>
       {msg && (

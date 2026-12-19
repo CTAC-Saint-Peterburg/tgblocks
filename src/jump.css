@@ -1,0 +1,64 @@
+.duck-button {
+  position: absolute;
+  right: 144px;
+  bottom: 120px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  z-index: 5;
+  min-width: 60px;
+  height: 60px;
+  background: #a5363cde;
+  border: 2px solid #ff996d;
+  color: white;
+  border-radius: 20px;
+  font: bold 24px/1 system-ui;
+}
+.duck-button small {
+  font-size: 10px;
+}
+.duck-button:active {
+  background: #ff8055;
+  color: #32213a;
+}
+.game-screen:has(.jump-score) .jump-button {
+  background: #116562de;
+  border: 2px solid #49fbd2;
+}
+@media (max-width: 680px) {
+  .duck-button {
+    right: 96px;
+    bottom: 104px;
+    height: 52px;
+  }
+}
+@media (max-height: 500px) {
+  .duck-button {
+    bottom: 102px;
+    right: 22px;
+    height: 50px;
+  }
+}
+.jump-radar {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  right: 12px;
+  top: 10px;
+  width: 126px;
+}
+@media (max-width: 680px) {
+  .jump-radar {
+    width: 88px;
+    top: 70px;
+    right: 6px;
+  }
+}
+@media (max-height: 500px) {
+  .jump-radar {
+    width: 68px;
+    top: 7px;
+    right: 10px;
+  }
+}

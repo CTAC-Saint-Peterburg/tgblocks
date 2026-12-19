@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { installMap, plots } from "./map";
+import { installMap, plots, visible as inView } from "./map";
 export const admin = !!document.querySelector("meta[name=spectator]");
 export const servers = (
   import.meta.env.VITE_SERVERS ||
@@ -11,7 +11,15 @@ export const servers = (
   .map((s) => s.trim().replace(/\/$/, ""));
 export const useNet = create(() => ({
   id: null,
+  arena: null,
+  gate: null,
+  teleport: null,
+  users: [],
+  view: { cx: 0, cz: 0, radius: 14 },
   pending: [],
+  actions: {},
+  equipped: {},
+  ball: null,
   world: { objects: [], houses: [] },
   players: [],
   assets: {},
@@ -23,9 +31,9 @@ export const useNet = create(() => ({
 }));
 const update = useNet.setState;
 let socket, timer, upload;
-export function spawnItem(cells, x, z) {
+export function spawnItem(item, x, z) {
   if (upload) return notify("Дождитесь загрузки");
-  upload = cells;
+  upload = { cells: item.cells, clips: item.clips };
   send("spawn", { x, z });
 }
 export function notify(notice) {
@@ -106,7 +114,17 @@ export function connect(url, nick) {
   waiting.clear();
   evicted.clear();
   const ws = (socket = new WebSocket(url.replace(/^http/, "ws") + "/world"));
-  update({ status: "Подключение…", assets: {}, file: null });
+  update({
+    status: "Подключение…",
+    actions: {},
+    equipped: {},
+    ball: null,
+    assets: {},
+    file: null,
+    arena: null,
+    gate: null,
+    teleport: { position: [0, 0.12, 0], yaw: 0 },
+  });
   ws.onopen = () => ws.send(JSON.stringify({ type: "join", nick }));
   ws.onclose = (e) => {
     if (ws !== socket) return;
@@ -125,6 +143,112 @@ export function connect(url, nick) {
     if (ws !== socket) return;
     const m = JSON.parse(e.data);
     switch (m.type) {
+      case "chunks": {
+        const view = { cx: m.cx, cz: m.cz, radius: m.radius };
+        update((s) => ({
+          view,
+          pending: m.pending,
+          world: {
+            ...s.world,
+            objects: m.reset
+              ? m.objects
+              : [
+                  ...s.world.objects.filter((o) => inView(view, o)),
+                  ...m.objects,
+                ],
+          },
+        }));
+        const state = useNet.getState(),
+          keep = new Set(
+            [
+              ...state.world.objects,
+              ...state.players,
+              ...state.players.map((p) => ({ asset: p.weapon })),
+              ...state.world.houses.filter((h) =>
+                plots.some((p) => p.id === h.plot && inView(view, p)),
+              ),
+            ].map((o) => o.asset),
+          );
+        for (const id of Object.values(state.equipped)) keep.add(id);
+        for (const id of Object.values(state.arena?.models || state.gate || {}))
+          keep.add(id);
+        update({
+          assets: Object.fromEntries(
+            Object.entries(state.assets).filter(([id]) => keep.has(id)),
+          ),
+        });
+        break;
+      }
+      case "teams":
+      case "arena":
+        for (const id of Object.values(m.models)) requestAsset(id, true);
+        if (m.type === "teams")
+          update({ gate: m.models, gateMode: m.mode || "battle" });
+        else
+          update({
+            arena: m,
+            jump:
+              m.mode === "jump" ? { ...m, received: performance.now() } : null,
+            eggMatch: m.match || null,
+            floor: null,
+            gate: null,
+            players: [],
+            ball: m.ball || null,
+          });
+        break;
+      case "tiles":
+        update((s) =>
+          s.arena?.mode === "floor"
+            ? { arena: { ...s.arena, tiles: m.tiles } }
+            : {},
+        );
+        break;
+      case "teleport":
+        update({ teleport: m });
+        break;
+      case "exit":
+        update({
+          teleport: { position: [0, 0.12, 0], yaw: 0 },
+          eggMatch: null,
+          arena: null,
+          jump: null,
+          gate: null,
+          players: [],
+          ball: null,
+          actions: {},
+          equipped: {},
+        });
+        break;
+      case "equipped":
+        requestAsset(m.asset);
+        update((s) => ({ equipped: { ...s.equipped, [m.tool]: m.asset } }));
+        break;
+      case "action": {
+        requestAsset(m.asset, true);
+        const now = performance.now();
+        update((s) => ({
+          actions: {
+            ...Object.fromEntries(
+              Object.entries(s.actions).filter(([, a]) => now - a.time < 10000),
+            ),
+            [m.id]: { ...m, time: now, waiting: !s.assets[m.asset] },
+          },
+        }));
+        break;
+      }
+      case "shot":
+        update({ shot: { ...m, time: performance.now() } });
+        break;
+      case "blocks":
+        update((s) => ({
+          arena: { ...s.arena, edits: { ...s.arena.edits, ...m.delta } },
+        }));
+        break;
+      case "score":
+        update((s) => ({
+          arena: { ...s.arena, score: m.score, carriers: m.carriers },
+        }));
+        break;
       case "welcome":
       case "world":
         installMap(m.world);
@@ -137,7 +261,15 @@ export function connect(url, nick) {
         }));
         break;
       case "players":
-        update({ players: m.players });
+        for (const p of m.players) if (p.weapon) requestAsset(p.weapon);
+        update({
+          players: m.players,
+          jump: m.jump ? { ...m.jump, received: performance.now() } : null,
+          eggMatch: m.eggMatch || null,
+          floor: m.floor || null,
+          users: m.users || [],
+          ball: m.ball || null,
+        });
         break;
       case "stats":
         update({ stats: m });
@@ -146,7 +278,7 @@ export function connect(url, nick) {
         update((s) => ({ pending: [...s.pending, m.object] }));
         break;
       case "upload":
-        if (upload) send("upload", { id: m.id, cells: upload });
+        if (upload) send("upload", { id: m.id, ...upload });
         upload = null;
         break;
       case "cancel":
@@ -172,7 +304,17 @@ export function connect(url, nick) {
         } catch {
           notify("Кэш заполнен. Модель доступна до выхода.");
         }
-        update((s) => ({ assets: { ...s.assets, [m.id]: m.data } }));
+        update((s) => ({
+          assets: { ...s.assets, [m.id]: m.data },
+          actions: Object.fromEntries(
+            Object.entries(s.actions).map(([id, a]) => [
+              id,
+              a.waiting && a.asset === m.id
+                ? { ...a, waiting: false, time: performance.now() }
+                : a,
+            ]),
+          ),
+        }));
         break;
       case "error":
         upload = null;
@@ -191,13 +333,15 @@ export function leave() {
   socket?.close(1000);
 }
 export function nearby(position) {
-  const { world, players } = useNet.getState();
+  const { world, players, arena } = useNet.getState();
   const visible = (o) =>
-    admin || Math.hypot(o.x - position[0], o.z - position[2]) < 30;
-  for (const o of world.objects) if (visible(o)) requestAsset(o.asset);
-  for (const p of players) if (visible(p)) requestAsset(p.asset);
+    admin || Math.hypot(o.x - position[0], o.z - position[2]) < 145;
+  if (!arena)
+    for (const o of world.objects) if (visible(o)) requestAsset(o.asset);
+  for (const p of players) if (arena || visible(p)) requestAsset(p.asset);
   for (const house of world.houses) {
     const plot = plots.find((p) => p.id === house.plot);
-    if (plot && visible(plot)) requestAsset(house.asset);
+    if (!arena && plot && inView(useNet.getState().view, plot))
+      requestAsset(house.asset);
   }
 }

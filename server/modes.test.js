@@ -1,0 +1,306 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMatch } from "./match.js";
+import { createFootball } from "./football.js";
+import { base, trace } from "../src/arena.js";
+import { field } from "../src/map.js";
+
+test("Гора закрывает базы, боты стреляют и доставляют маяки", (t) => {
+  const hit = trace({}, { x: base("blue"), y: 0, z: 0 }, [1, 0, 0], 78);
+  assert.ok(hit.pos && hit.pos[0] < base("red"));
+  let now = 1000,
+    seed = 5;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(
+    Math,
+    "random",
+    () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+  );
+  const peers = new Map([[1, { mode: "battle", watch: true }]]);
+  let kills = 0,
+    deliveries = 0;
+  const match = createMatch(
+    peers,
+    (_, m) => {
+      if (m.type === "message" && m.text.includes("+1")) kills++;
+      if (m.type === "message" && m.text.includes("+5")) deliveries++;
+    },
+    { pulse: "pulse" },
+  );
+  for (let i = 0; i < 3200; i++) {
+    now += 67;
+    match.tick();
+  }
+  assert.ok(kills > 0 && deliveries > 0);
+  assert.equal(match.roster.bots.size, 12);
+  const player = { id: "human", x: 0, z: -10 };
+  peers.set(2, player);
+  match.command(2, player, { type: "enter" });
+  match.command(2, player, { type: "team", team: "blue" });
+  assert.equal(match.roster.bots.size, 11);
+  assert.equal(
+    match.roster.entries().filter(([, p]) => p.team === "blue").length,
+    6,
+  );
+  match.leave(player);
+  match.tick();
+  assert.equal(match.roster.bots.size, 12);
+});
+
+test("Футбол с ботами, замены, новое лобби, отскок и пять голов", (t) => {
+  let seed = 5,
+    goals = 0;
+  t.mock.method(
+    Math,
+    "random",
+    () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+  );
+  const peers = new Map([["observer", { mode: "football", watch: true }]]),
+    mode = createFootball(peers, (_, m) => {
+      if (m.type === "message") goals++;
+    });
+  function ticks(n) {
+    for (let i = 0; i < n; i++) mode.tick();
+  }
+  ticks(3200);
+  assert.equal(mode.roster.bots.size, 4);
+  assert.ok(goals > 0);
+  for (let i = 0; i < 4; i++) {
+    const p = { id: i, x: -6, z: -8 };
+    peers.set(i, p);
+    if (i === 3) mode.score.red = 3;
+    mode.command(i, p, { type: "enter" });
+    mode.command(i, p, { type: "team", team: i % 2 ? "red" : "blue" });
+  }
+  assert.equal(mode.roster.bots.size, 0);
+  assert.deepEqual(mode.score, { blue: 0, red: 0 });
+  ticks(12);
+  Object.assign(mode.ball, { z: 9.1, vz: 6 });
+  mode.tick();
+  assert.ok(mode.ball.vz < 0);
+  const p = peers.get(0);
+  Object.assign(mode.ball, { x: p.x + 1, z: p.z, vx: -2 });
+  mode.tick();
+  assert.ok(mode.ball.vx > 0);
+  for (let i = 1; i <= 5; i++) {
+    Object.assign(mode.ball, { x: field + 15.1, y: 1, z: 0, vx: 8 });
+    mode.tick();
+    assert.equal(mode.score.blue, i);
+    ticks(12);
+  }
+  ticks(55);
+  assert.equal(mode.score.blue, 0);
+  peers.delete(0);
+  mode.tick();
+  assert.equal(mode.roster.bots.size, 1);
+});
+import { createFloor } from "./floor.js";
+import {
+  portals,
+  footballGate,
+  floorGate,
+  eggGate,
+  jumpGate,
+} from "../src/map.js";
+test("Пять порталов ведут на разные арены", () => {
+  assert.equal(portals.length, 5);
+  assert.deepEqual(
+    portals.map((p) => jumpGate(...p)),
+    [false, false, false, false, true],
+  );
+  assert.deepEqual(
+    portals.map((p) => eggGate(...p)),
+    [false, false, false, true, false],
+  );
+  assert.deepEqual(
+    portals.map((p) => footballGate(...p)),
+    [true, false, false, false, false],
+  );
+  assert.deepEqual(
+    portals.map((p) => floorGate(...p)),
+    [false, false, true, false, false],
+  );
+  assert.equal(footballGate(11, -5), false);
+});
+test("Хрупкий пол · шесть игроков, старт, прыжок, выбывание, победитель, повтор", () => {
+  const peers = new Map(),
+    events = [];
+  const mode = createFloor(peers, (ws, m) => events.push(m));
+  function run(n) {
+    for (let i = 0; i < n; i++) mode.tick();
+  }
+  function join(i) {
+    const p = { id: "p" + i, nick: "Player " + i };
+    peers.set(i, p);
+    mode.enter(i, p);
+    return p;
+  }
+  run(80);
+  assert.ok(mode.state.includes(2));
+  for (let i = 0; i < 5; i++) join(i);
+  assert.equal(mode.status().round, 1);
+  const last = join(5);
+  assert.equal(mode.status().round, 2);
+  assert.equal(mode.roster.bots.size, 0);
+  assert.ok(mode.state.every((v) => v === 0));
+  assert.equal(join(6).mode, undefined);
+  assert.ok(events.some((e) => e.type === "error"));
+  run(46);
+  assert.equal(mode.state.filter((v) => v === 1).length, 6);
+  mode.steer(last, { dx: 0, dz: 0, jump: true });
+  mode.tick();
+  assert.ok(last.y > 21);
+  for (let i = 0; i < 2; i++) peers.get(i).y = -2.99;
+  mode.tick();
+  assert.equal(peers.get(0).dead, 1);
+  mode.steer(peers.get(0), { dx: 1, dz: 0, jump: true });
+  run(15);
+  assert.equal(peers.get(0).dead, 1);
+  assert.equal(mode.status().phase, "run");
+  for (let i = 2; i < 5; i++) {
+    peers.get(i).y = -2.99;
+    peers.get(i).vy = -1;
+  }
+  mode.tick();
+  assert.equal(mode.status().winner, last.nick);
+  run(60);
+  assert.equal(mode.status().phase, "ready");
+  assert.equal(peers.get(0).dead, 0);
+  assert.ok(mode.state.every((v) => v === 0));
+  mode.leave(last);
+  peers.delete(5);
+  mode.tick();
+  assert.equal(mode.roster.bots.size, 1);
+});
+import { createEggs } from "./eggs.js";
+import { nests, sides } from "../src/eggs.js";
+
+test("Гоголь-моголь · состав, очки, кража, выход, таймер и повтор", () => {
+  const peers = new Map(),
+    mode = createEggs(peers, () => {});
+  function run(n) {
+    for (let i = 0; i < n; i++) mode.tick();
+  }
+  function join(i) {
+    const p = { id: "player" + i, x: 11, z: -5 };
+    peers.set(i, p);
+    mode.command(i, p, { type: "enter" });
+    mode.command(i, p, { type: "team", team: sides[i % 3] });
+    return p;
+  }
+  run(210);
+  assert.equal(mode.roster.bots.size, 9);
+  assert.ok(Object.values(mode.status().score).some((v) => v > 0));
+  assert.ok(mode.status().eggs.some((e) => e.owner));
+  const blue = join(0),
+    red = join(1);
+  for (let i = 2; i < 9; i++) join(i);
+  assert.equal(mode.status().round, 2);
+  assert.equal(mode.roster.bots.size, 0);
+  assert.equal(join(9).mode, undefined);
+  const gold = mode.status().eggs[0];
+  mode.interact(blue);
+  assert.equal(gold.owner, null);
+  run(45);
+  mode.interact(blue);
+  assert.equal(gold.owner, null);
+  Object.assign(blue, { x: gold.x, z: gold.z });
+  mode.interact(blue);
+  assert.equal(gold.owner, blue.id);
+  run(5);
+  Object.assign(blue, nests.blue);
+  mode.interact(blue);
+  assert.equal(mode.status().score.blue, 5);
+  Object.assign(red, nests.blue);
+  mode.interact(red);
+  assert.equal(mode.status().score.blue, 0);
+  assert.equal(gold.owner, red.id);
+  Object.assign(red, nests.red);
+  mode.leave(red);
+  peers.delete(1);
+  assert.equal(gold.owner, null);
+  assert.equal(mode.status().score.red, 5);
+  run(1337);
+  assert.equal(mode.status().phase, "end");
+  assert.ok(mode.status().winners.length);
+  run(74);
+  assert.equal(mode.status().round, 3);
+  assert.deepEqual(mode.status().score, { blue: 0, red: 0, yellow: 0 });
+  assert.equal(mode.roster.bots.size, 1);
+});
+import { createJump } from "./jump.js";
+import { spinner } from "../src/map.js";
+import { overlaps, lowY, highY } from "../src/jump.js";
+test("Клуб прыгунов · высота, присед, удар, выбывание и новый раунд", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const peers = new Map(),
+    mode = createJump(peers, () => {});
+  const run = (n) => {
+    for (let i = 0; i < n; i++) mode.tick();
+  };
+  function join(i) {
+    const p = { id: "j" + i, nick: "Jump " + i };
+    peers.set(i, p);
+    mode.enter(i, p);
+    return p;
+  }
+  const a = join(0),
+    b = join(1);
+  for (let i = 2; i < 6; i++) join(i);
+  assert.equal(mode.status().round, 2);
+  assert.equal(mode.roster.bots.size, 0);
+  assert.equal(join(6).mode, undefined);
+  run(45);
+  function place(p, angle) {
+    p.x = spinner + 8 * Math.sin(angle);
+    p.z = 8 * Math.cos(angle);
+  }
+  place(a, mode.status().high);
+  place(b, mode.status().high);
+  mode.steer(a, { dx: 0, dz: 0, crouch: true });
+  mode.tick();
+  assert.ok(a.crouch);
+  assert.equal(a.hitUntil, 0);
+  assert.ok(b.hitUntil > 0);
+  assert.equal(overlaps(lowY, 0, true), true);
+  assert.equal(overlaps(highY, 0, true), false);
+  place(a, 2.5);
+  mode.steer(a, { dx: 0, dz: 0, jump: true });
+  run(8);
+  assert.ok(a.y > 2 && !a.crouch);
+  assert.ok(!overlaps(lowY, a.y, false));
+  const before = mode.status().lowStep;
+  run(4);
+  assert.ok(mode.status().lowStep > before);
+  for (let i = 1; i < 6; i++) peers.get(i).x = spinner + 16;
+  mode.tick();
+  assert.equal(mode.status().winner, a.nick);
+  assert.ok(b.dead);
+  run(60);
+  assert.equal(mode.status().phase, "ready");
+  assert.equal(b.dead, 0);
+  mode.leave(b);
+  peers.delete(1);
+  mode.tick();
+  assert.equal(mode.roster.bots.size, 1);
+});
+test("Клуб прыгунов · боты прыгают, приседают и завершают раунд", (t) => {
+  let seed = 21;
+  t.mock.method(
+    Math,
+    "random",
+    () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+  );
+  const mode = createJump(new Map(), () => {});
+  let crouch = false,
+    high = false;
+  for (let i = 0; i < 2000 && mode.status().round === 1; i++) {
+    mode.tick();
+    for (const bot of mode.roster.bots.values()) {
+      crouch ||= bot.crouch;
+      high ||= bot.y > 2;
+    }
+  }
+  assert.ok(crouch && high);
+  assert.equal(mode.status().round, 2);
+});

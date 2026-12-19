@@ -3,7 +3,6 @@ import { useFrame } from "@react-three/fiber";
 import {
   BufferGeometry,
   Float32BufferAttribute,
-  Color,
   DoubleSide,
   CanvasTexture,
   SRGBColorSpace,
@@ -17,38 +16,153 @@ import { groundHeight, signPoint, plateHeight, hub, elevation } from "./map";
 export { groundHeight, signPoint } from "./map";
 import { useNet } from "./network";
 import { Missing } from "./Missing";
-const step = 1,
-  edge = 54;
-function surface() {
+import {
+  center,
+  shell,
+  portals,
+  chunkSize,
+  tower,
+  field,
+  bowl,
+  spinner,
+} from "./map";
+function terrainPage(px, pz, endX, endZ, step) {
   const positions = [],
-    colors = [],
-    tint = new Color();
-  function triangle(a, b, c) {
-    const n = Math.sin(a[0] * 52.3 + b[2] * 19.4 + c[0]) * 43758.5;
-    tint
-      .set("#9996b6")
-      .multiplyScalar(
-        0.96 +
-          0.045 * (n - Math.floor(n)) +
-          Math.min(0, (a[1] + b[1] + c[1]) / 3) * 0.26,
-      );
-    positions.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b);
-  }
-  for (let x = -edge; x < edge; x += step)
-    for (let z = -edge; z < edge; z += step) {
-      const a = [x, elevation(x, z), z],
-        b = [x + step, elevation(x + step, z), z],
-        c = [x, elevation(x, z + step), z + step],
-        d = [x + step, elevation(x + step, z + step), z + step];
-      triangle(a, c, b);
-      triangle(b, c, d);
+    indices = [];
+  const rows = ((endX - px) * chunkSize) / step + 1,
+    cols = ((endZ - pz) * chunkSize) / step + 1;
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const x = px * chunkSize + i * step,
+        z = pz * chunkSize + j * step;
+      positions.push(x, elevation(x, z), z);
+      const a = i * cols + j;
+      if (i < rows - 1 && j < cols - 1)
+        indices.push(a, a + 1, a + cols, a + cols, a + 1, a + cols + 1);
     }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  g.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  g.setIndex(indices);
   g.computeVertexNormals();
   return g;
+}
+const Page = React.memo(function Page({ x, z, endX, endZ, step }) {
+  const geometry = useMemo(
+    () => terrainPage(x, z, endX, endZ, step),
+    [x, z, endX, endZ, step],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry}>
+      <meshLambertMaterial color="#9996b6" flatShading />
+    </mesh>
+  );
+});
+function Landscape() {
+  const { cx, cz, radius } = useNet((s) => s.view);
+  const tiles = [];
+  for (
+    let x = Math.max(-8, Math.floor((cx - radius) / 5));
+    x <= Math.min(7, Math.floor((cx + radius) / 5));
+    x++
+  )
+    for (
+      let z = Math.max(-8, Math.floor((cz - radius) / 5));
+      z <= Math.min(7, Math.floor((cz + radius) / 5));
+      z++
+    ) {
+      const far =
+        Math.max(Math.abs(x * 5 + 2 - cx), Math.abs(z * 5 + 2 - cz)) > 9;
+      tiles.push(
+        <Page
+          key={x + "," + z}
+          x={Math.max(x * 5, cx - radius)}
+          z={Math.max(z * 5, cz - radius)}
+          endX={Math.min(x * 5 + 5, cx + radius + 1)}
+          endZ={Math.min(z * 5 + 5, cz + radius + 1)}
+          step={far ? 5 : 1}
+        />,
+      );
+    }
+  return <group name="surface">{tiles}</group>;
+}
+function Gates() {
+  return (
+    <>
+      {portals.map(([x, z], i) => (
+        <group position={[x, 0.12, z]} rotation-y={Math.atan2(-x, -z)} key={x}>
+          {i === 4 && (
+            <group position-y={5.8}>
+              <mesh>
+                <boxGeometry args={[0.34, 1.5, 0.34]} />
+                <meshStandardMaterial color="#463477" />
+              </mesh>
+              {[-1, 1].map((n) => (
+                <mesh key={n} position-y={n * 0.38} rotation-y={n * 0.53}>
+                  <boxGeometry args={[2.6, 0.24, 0.28]} />
+                  <meshBasicMaterial color={n < 0 ? "#49fbd2" : "#ff8055"} />
+                </mesh>
+              ))}
+            </group>
+          )}
+          {i === 3 && (
+            <mesh position-y={5.8} scale={[0.63, 0.88, 0.63]}>
+              <icosahedronGeometry args={[1, 1]} />
+              <meshStandardMaterial
+                flatShading
+                color="#ffca27"
+                emissive="#a76100"
+              />
+            </mesh>
+          )}
+          {i === 2 &&
+            [0, 1, 2].map((n) => (
+              <mesh key={n} position={[(n - 1) * 0.52, 5.45 + n * 0.39, 0]}>
+                <boxGeometry args={[1.1, 0.22, 1.1]} />
+                <meshStandardMaterial
+                  color={["#ff739b", "#ffb54d", "#35cbce"][n]}
+                />
+              </mesh>
+            ))}
+          {i === 0 && (
+            <mesh position={[0, 5.65, 0]}>
+              <icosahedronGeometry args={[0.68, 1]} />
+              <meshStandardMaterial color="white" flatShading />
+            </mesh>
+          )}
+          {[-1.85, 1.85].map((a) => (
+            <mesh key={a} position={[a, 2.4, 0]}>
+              <boxGeometry args={[0.55, 4.8, 0.85]} />
+              <meshStandardMaterial color="#302a53" />
+            </mesh>
+          ))}
+          {[0.15, 4.65].map((y) => (
+            <mesh key={y} position={[0, y, 0]}>
+              <boxGeometry args={[3.4, 0.32, 0.8]} />
+              <meshStandardMaterial color="#635582" />
+            </mesh>
+          ))}
+          <mesh position-y={2.4}>
+            <boxGeometry args={[3.2, 4.3, 0.28]} />
+            <meshBasicMaterial
+              transparent
+              opacity={0.78}
+              color={["#6ce782", "#54ddf5", "#ff78ac", "#ffcb52", "#a987ff"][i]}
+            />
+          </mesh>
+          {Array.from({ length: 15 }, (_, j) => (
+            <mesh
+              key={"s" + j}
+              position={[1.3 * Math.sin(j * 18), 0.6 + j * 0.25, 0.18]}
+            >
+              <boxGeometry args={[0.14, 0.14, 0.08]} />
+              <meshBasicMaterial color="#e2f5ff" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </>
+  );
 }
 function Sign({ plot, active }) {
   const texture = useMemo(() => {
@@ -150,8 +264,14 @@ export function LunarWorld() {
     sky.current.position.copy(camera.position);
   });
   const houses = useNet((s) => s.world.houses),
-    land = useMemo(surface, []);
-  useEffect(() => () => land.dispose(), [land]);
+    view = useNet((s) => s.view);
+  const shown = (x, z, r = 0) =>
+    Math.max(
+      Math.abs(Math.floor(x / 10) - view.cx),
+      Math.abs(Math.floor(z / 10) - view.cz),
+    ) <=
+    view.radius + r;
+
   const stars = useMemo(() => {
     const a = [];
     for (let i = 0; i < 2300; i++) {
@@ -183,20 +303,6 @@ export function LunarWorld() {
         i % 3 ? "#928eab" : "#b2b0c9",
       ]);
     }
-    for (let i = 0; i < 90; i++) {
-      const a = i * 2.39996,
-        r = 53 + (i % 8),
-        h = 0.4 + 1.35 * (0.5 + 0.5 * Math.cos(i * 13.9));
-      boxes.push([
-        r * Math.cos(a),
-        h / 2 - 0.2,
-        r * Math.sin(a),
-        5,
-        h,
-        4,
-        "#8c88a5",
-      ]);
-    }
     return boxes;
   }, []);
 
@@ -213,51 +319,88 @@ export function LunarWorld() {
           sizeAttenuation
         />
       </points>
-      <group name="hub">
-        <mesh position-y={0.06}>
-          <cylinderGeometry args={[hub, hub, 0.12, 64]} />
-          <meshLambertMaterial color="#858ca9" />
-        </mesh>
-        {[3, 8.7].map((r) => (
-          <mesh key={r} rotation-x={-Math.PI / 2} position-y={0.125}>
-            <ringGeometry args={[r - 0.06, r, 64]} />
-            <meshBasicMaterial color="#97e2fa" />
+      {shown(0, 0, 2) && (
+        <group name="hub">
+          <mesh position-y={0.06}>
+            <cylinderGeometry args={[hub, hub, 0.12, 64]} />
+            <meshLambertMaterial color="#858ca9" />
           </mesh>
-        ))}
-        <Dome radius={hub} />
-      </group>
-      <mesh name="surface" geometry={land}>
-        <meshLambertMaterial vertexColors />
-      </mesh>
-      <Bricks boxes={rocks} />
-      {plots.map((p) => (
-        <group key={p.id}>
-          <group position={[p.x, plateHeight, p.z]}>
-            <mesh position-y={-0.09}>
-              <boxGeometry args={[10, 0.18, 10]} />
-              <meshLambertMaterial color="#6a718e" />
+          {[3, hub - 0.3].map((r) => (
+            <mesh key={r} rotation-x={-Math.PI / 2} position-y={0.125}>
+              <ringGeometry args={[r - 0.06, r, 64]} />
+              <meshBasicMaterial color="#97e2fa" />
             </mesh>
-            <lineLoop position-y={0.008}>
-              <bufferGeometry>
-                <bufferAttribute
-                  attach="attributes-position"
-                  args={[
-                    new Float32Array([-5, 0, -5, 5, 0, -5, 5, 0, 5, -5, 0, 5]),
-                    3,
-                  ]}
-                />
-              </bufferGeometry>
-              <lineBasicMaterial color="#9ad7e7" />
-            </lineLoop>
-            {houses
-              .filter((h) => h.plot === p.id)
-              .map((h) => (
-                <House key={h.asset} {...h} />
-              ))}
-          </group>
-          <Sign plot={p} active={houses.some((h) => h.plot === p.id)} />
+          ))}
+          <Dome radius={hub} />
         </group>
-      ))}
+      )}
+      <Landscape />
+      {shown(spinner, 0, 4) && (
+        <mesh position={[spinner, 0, 0]}>
+          <sphereGeometry args={[30, 36, 16]} />
+          <meshStandardMaterial color="#544286" side={DoubleSide} />
+        </mesh>
+      )}
+      {shown(bowl, 0, 4) && (
+        <mesh position={[bowl, 0, 0]}>
+          <sphereGeometry args={[30, 36, 16]} />
+          <meshStandardMaterial color="#946536" side={DoubleSide} />
+        </mesh>
+      )}
+      {shown(tower, 0, 4) && (
+        <mesh position={[tower, 0, 0]}>
+          <sphereGeometry args={[32, 36, 16]} />
+          <meshStandardMaterial color="#63355d" side={DoubleSide} />
+        </mesh>
+      )}
+      {shown(field, 0, 3) && (
+        <mesh position={[field, 0, 0]}>
+          <sphereGeometry args={[28, 36, 16]} />
+          <meshStandardMaterial color="#296266" side={DoubleSide} />
+        </mesh>
+      )}
+      {shown(0, 0, 2) && <Gates />}
+      {shown(center, 0, 7) && (
+        <mesh position={[center, 0, 0]}>
+          <sphereGeometry args={[shell, 48, 24]} />
+          <meshStandardMaterial color="#504d75" side={DoubleSide} />
+        </mesh>
+      )}
+      {shown(0, 0, 5) && (
+        <Bricks boxes={rocks.filter(([x, , z]) => shown(x, z))} />
+      )}
+      {plots
+        .filter((p) => shown(p.x, p.z, 1))
+        .map((p) => (
+          <group key={p.id}>
+            <group position={[p.x, plateHeight, p.z]}>
+              <mesh position-y={-0.09}>
+                <boxGeometry args={[10, 0.18, 10]} />
+                <meshLambertMaterial color="#6a718e" />
+              </mesh>
+              <lineLoop position-y={0.008}>
+                <bufferGeometry>
+                  <bufferAttribute
+                    attach="attributes-position"
+                    args={[
+                      new Float32Array([
+                        -5, 0, -5, 5, 0, -5, 5, 0, 5, -5, 0, 5,
+                      ]),
+                      3,
+                    ]}
+                  />
+                </bufferGeometry>
+                <lineBasicMaterial color="#9ad7e7" />
+              </lineLoop>
+              {houses
+                .filter((h) => h.plot === p.id)
+                .map((h) => (
+                  <House key={h.asset} {...h} />
+                ))}
+            </group>
+            <Sign plot={p} active={houses.some((h) => h.plot === p.id)} />
+          </group>
+        ))}
     </>
   );
 }

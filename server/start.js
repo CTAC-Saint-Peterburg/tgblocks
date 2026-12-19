@@ -1,3 +1,9 @@
+import { createJump } from "./jump.js";
+import { jumpGate } from "../src/map.js";
+import { createEggs } from "./eggs.js";
+import { eggGate } from "../src/map.js";
+import { createFloor } from "./floor.js";
+import { floorGate } from "../src/map.js";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import {
@@ -13,6 +19,12 @@ import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { groundHeight, plots, craters, installMap, hub } from "../src/map.js";
+import { createMatch } from "./match.js";
+import { tools } from "../src/arena.js";
+import { createFootball } from "./football.js";
+import { field, footballGate } from "../src/map.js";
+import { equipment, defaultClips } from "../src/equipment.js";
+import { limit, chunk, visible, inArena, maxRadius } from "../src/map.js";
 import { parts } from "../src/model.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url)),
@@ -38,6 +50,7 @@ function cancel(ws) {
 }
 function readWorld() {
   const { house, ...map } = JSON.parse(readFileSync(file, "utf8"));
+  for (const plot of map.plots) if (plot.z === -16) plot.z = -28;
   map.houses ??= house ? [house] : [];
   return map;
 }
@@ -95,6 +108,122 @@ function storeAsset(data) {
   }
   return id;
 }
+const models = Object.fromEntries(
+  tools.map((t) => [
+    t.id,
+    storeAsset({ cells: equipment(t.id), clips: defaultClips(t.id) }),
+  ]),
+);
+const loadouts = new Map();
+const match = createMatch(peers, send, models, loadouts);
+const football = createFootball(peers, send);
+const floor = createFloor(peers, send);
+const eggs = createEggs(peers, send);
+const jump = createJump(peers, send);
+function animatedAsset(m) {
+  validate(m.cells, [20, 20, 20]);
+  check(Object.keys(m.cells).length > 0);
+  check(m.clips && typeof m.clips === "object" && !Array.isArray(m.clips));
+  for (const [event, c] of Object.entries(m.clips)) {
+    check(
+      ["use", "reloadTool", "reloadDone"].includes(event) &&
+        Number.isFinite(c.duration) &&
+        c.duration >= 60 &&
+        c.duration <= 10000,
+    );
+    check(
+      Array.isArray(c.curve) &&
+        c.curve.length === 4 &&
+        c.curve.every((v) => Number.isFinite(v) && v >= 0 && v <= 1),
+    );
+    check(
+      Array.isArray(c.frames) &&
+        c.frames.length >= 2 &&
+        c.frames.length <= 600 &&
+        c.frames.every(
+          (f, i) =>
+            Array.isArray(f) &&
+            f.length === 7 &&
+            f.every((v) => Number.isFinite(v) && Math.abs(v) <= 720) &&
+            f[0] >= 0 &&
+            f[0] <= 1 &&
+            (!i || f[0] >= c.frames[i - 1][0]),
+        ),
+    );
+    check(
+      Object.keys(c).every((k) =>
+        [
+          "frames",
+          "curve",
+          "duration",
+          "flash",
+          "hide",
+          "start",
+          "end",
+        ].includes(k),
+      ),
+    );
+    check(c.flash === undefined || typeof c.flash === "boolean");
+    check(c.hide === undefined || c.hide === "" || color(c.hide));
+    if (c.hide || c.start !== undefined || c.end !== undefined)
+      check(
+        Number.isFinite(c.start) &&
+          Number.isFinite(c.end) &&
+          c.start >= 0 &&
+          c.end <= 1 &&
+          c.start <= c.end,
+      );
+    check(c.frames[0][0] === 0 && c.frames.at(-1)[0] === 1);
+  }
+  return storeAsset({ cells: m.cells, clips: m.clips });
+}
+function equip(ws, p, m) {
+  check(p.mode === "battle" && p.team && tools.some((t) => t.id === m.tool));
+  const asset = m.cells ? animatedAsset(m) : models[m.tool];
+  loadouts.set(p.id, { ...loadouts.get(p.id), [m.tool]: asset });
+  p.weapon = asset;
+  p.tool = m.tool;
+  send(ws, { type: "equipped", asset, tool: m.tool });
+}
+const buckets = new Map();
+function indexObject(o) {
+  const key = chunk(o.x) + "," + chunk(o.z);
+  if (!buckets.has(key)) buckets.set(key, []);
+  buckets.get(key).push(o);
+}
+function rebuildIndex() {
+  buckets.clear();
+  world.objects.forEach(indexObject);
+}
+rebuildIndex();
+function view(ws, p, force = false) {
+  const cx = chunk(p.x),
+    cz = chunk(p.z);
+  if (!force && p.cx === cx && p.cz === cz) return;
+  const previous = { cx: p.cx, cz: p.cz, radius: p.radius };
+  Object.assign(p, { cx, cz });
+  const objects = [];
+  if (!p.team && !p.watch)
+    for (const group of buckets.values()) {
+      if (visible(p, group[0]) && (force || !visible(previous, group[0])))
+        objects.push(...group);
+    }
+  send(ws, {
+    type: "chunks",
+    cx,
+    cz,
+    radius: p.radius,
+    reset: force || previous.cx === undefined,
+    objects,
+    pending: [...reservations.values()]
+      .map((r) => r.object)
+      .filter((o) => visible(p, o)),
+  });
+}
+function publishObject(type, object) {
+  if (type === "object") indexObject(object);
+  broadcast({ type, object }, (p) => !p.watch && !p.team && visible(p, object));
+}
 const bots = Array.from({ length: 6 }, (_, i) => ({
   id: "bot" + i,
   nick: "Ровер " + (i + 1),
@@ -106,9 +235,19 @@ const bots = Array.from({ length: 6 }, (_, i) => ({
 }));
 function spawn(ws, p, m) {
   check(Number.isFinite(m.x) && Number.isFinite(m.z));
+  check(
+    !p.team &&
+      !p.watch &&
+      !inArena(m.x, m.z) &&
+      !footballGate(m.x, m.z) &&
+      !floorGate(m.x, m.z) &&
+      !eggGate(m.x, m.z) &&
+      !jumpGate(m.x, m.z),
+    "Зона арены",
+  );
   const x = Math.round(m.x),
     z = Math.round(m.z);
-  check(Math.max(Math.abs(x), Math.abs(z)) <= 36, "Край карты");
+  check(Math.max(Math.abs(x), Math.abs(z)) <= limit, "Край карты");
   check(
     Math.hypot(x, z) > hub + 0.5,
     "В хабе строительство закрыто. Выйдите за купол.",
@@ -124,7 +263,9 @@ function spawn(ws, p, m) {
     ),
     "Место занято загрузкой",
   );
-  const level = world.objects.filter((o) => o.x === x && o.z === z).length;
+  const level = (buckets.get(chunk(x) + "," + chunk(z)) || []).filter(
+    (o) => o.x === x && o.z === z,
+  ).length;
   check(level < 32, "Достигнут предел высоты");
   const object = {
     id: randomUUID(),
@@ -141,23 +282,97 @@ function spawn(ws, p, m) {
       object,
       timer: setTimeout(() => cancel(ws), 15000),
     });
-    broadcast({ type: "pending", object });
+    publishObject("pending", object);
     send(ws, { type: "upload", id: object.id });
     return;
   }
   commit({ ...world, objects: [...world.objects, object] });
-  broadcast({ type: "object", object });
+  publishObject("object", object);
 }
 function handle(ws, p, m) {
   switch (m.type) {
+    case "grab":
+      eggs.interact(p);
+      break;
+    case "steer":
+      if (p.mode === "jump") jump.steer(p, m);
+      else if (p.mode === "eggs") eggs.steer(p, m);
+      else floor.steer(p, m);
+      break;
+    case "equip":
+      equip(ws, p, m);
+      break;
+    case "enter":
+    case "exit":
+    case "team":
+    case "use":
+    case "reloadTool":
+      if (m.type === "exit") {
+        eggs.leave(p);
+        floor.leave(p);
+        jump.leave(p);
+      }
+      if (
+        m.type === "enter" &&
+        (p.admin ? m.mode === "jump" : jumpGate(p.x, p.z))
+      )
+        jump.enter(ws, p);
+      else if (
+        (m.type === "enter" &&
+          (p.admin ? m.mode === "eggs" : eggGate(p.x, p.z))) ||
+        (m.type === "team" && p.gate === "eggs")
+      )
+        eggs.command(ws, p, m);
+      else if (
+        m.type === "enter" &&
+        (p.admin ? m.mode === "floor" : floorGate(p.x, p.z))
+      )
+        floor.enter(ws, p);
+      else if (
+        (m.type === "enter" &&
+          (p.admin ? m.mode === "football" : footballGate(p.x, p.z))) ||
+        (m.type === "team" && p.gate === "football")
+      )
+        football.command(ws, p, m);
+      else match.command(ws, p, m);
+      if (m.type === "exit") {
+        loadouts.delete(p.id);
+        football.roster.fill();
+        match.roster.fill();
+      }
+      if (["team", "exit", "enter"].includes(m.type)) view(ws, p, true);
+      break;
+    case "view":
+      check(
+        p.admin &&
+          Number.isFinite(m.x) &&
+          Number.isFinite(m.z) &&
+          Number.isInteger(m.radius),
+      );
+      p.x = Math.min(limit, Math.max(-limit, m.x));
+      p.z = Math.min(limit, Math.max(-limit, m.z));
+      p.radius = Math.max(1, Math.min(maxRadius, m.radius));
+      view(ws, p, true);
+      break;
     case "move":
+      if (p.mode === "floor" || p.mode === "eggs" || p.mode === "jump") break;
       check(
         !p.admin &&
           [m.x, m.y, m.z, m.yaw].every(Number.isFinite) &&
-          Math.max(Math.abs(m.x), Math.abs(m.z)) <= 36 &&
+          Math.max(Math.abs(m.x), Math.abs(m.z)) <= limit &&
           Math.abs(m.y) < 50,
       );
+      if (
+        p.mode === "football"
+          ? Math.abs(m.x - field) > 16 ||
+            Math.abs(m.z) > 10 ||
+            m.y < 0 ||
+            m.y > 2
+          : !match.move(p, m)
+      )
+        break;
       Object.assign(p, { x: m.x, y: m.y, z: m.z, yaw: m.yaw });
+      view(ws, p);
       break;
     case "skin":
       check(!p.admin);
@@ -184,17 +399,36 @@ function handle(ws, p, m) {
     case "spawn":
       spawn(ws, p, m);
       break;
+    case "activate": {
+      check(!p.mode && !p.admin);
+      const o = world.objects.find((q) => q.asset && q.id === m.id);
+      if (
+        !o ||
+        Math.hypot(o.x - p.x, o.z - p.z, o.y - p.y) > 7 ||
+        Date.now() < p.nextActivation
+      )
+        break;
+      p.nextActivation = Date.now() + 150;
+      broadcast(
+        { type: "action", id: o.id, asset: o.asset, event: "use" },
+        (q) => !q.mode && visible(q, o),
+      );
+      break;
+    }
     case "upload": {
       const reservation = reservations.get(ws);
       check(reservation && reservation.object.id === m.id);
       try {
         validate(m.cells, [20, 20, 20]);
         check(Object.keys(m.cells).length);
-        const object = { ...reservation.object, asset: storeAsset(m.cells) };
+        const object = {
+          ...reservation.object,
+          asset: m.clips ? animatedAsset(m) : storeAsset(m.cells),
+        };
         commit({ ...world, objects: [...world.objects, object] });
         clearTimeout(reservation.timer);
         reservations.delete(ws);
-        broadcast({ type: "object", object });
+        publishObject("object", object);
       } catch (e) {
         cancel(ws);
         throw e;
@@ -238,8 +472,12 @@ function handle(ws, p, m) {
       } else if (m.type === "reload") {
         for (const key of reservations.keys()) cancel(key);
         world = readWorld();
+        rebuildIndex();
         installMap(world);
-        broadcast({ type: "world", world });
+        for (const [client, user] of peers) {
+          send(client, { type: "world", world: { ...world, objects: [] } });
+          view(client, user, true);
+        }
       } else if (m.type === "message") {
         check(typeof m.text === "string" && m.text.trim());
         broadcast({ type: "message", text: m.text.slice(0, 500) });
@@ -271,7 +509,7 @@ function listen(admin) {
         JSON.stringify({
           name: process.env.SERVER_NAME || "Луна · 01",
           players: online().length,
-          version: 2,
+          version: 4,
         }),
       );
     }
@@ -318,6 +556,13 @@ function listen(admin) {
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
       clearTimeout(timeout);
+      if (peers.has(ws)) {
+        loadouts.delete(peers.get(ws).id);
+        eggs.leave(peers.get(ws));
+        floor.leave(peers.get(ws));
+        jump.leave(peers.get(ws));
+        match.leave(peers.get(ws));
+      }
       peers.delete(ws);
       cancel(ws);
     });
@@ -332,6 +577,7 @@ function listen(admin) {
             id: randomUUID(),
             nick: m.nick.trim().slice(0, 24),
             admin,
+            radius: 14,
             x: 0,
             y: 0.12,
             z: 0,
@@ -341,9 +587,9 @@ function listen(admin) {
           send(ws, {
             type: "welcome",
             id: p.id,
-            world,
-            pending: [...reservations.values()].map((r) => r.object),
+            world: { ...world, objects: [] },
           });
+          view(ws, p, true);
           return;
         }
         handle(ws, peers.get(ws), m);
@@ -371,13 +617,44 @@ listen(true);
 setInterval(() => {
   for (const b of bots) {
     if (Math.random() < 0.025) b.yaw += (Math.random() - 0.5) * 4;
-    if (Math.hypot(b.x, b.z) > 31) b.yaw = Math.atan2(-b.x, -b.z);
+    if (Math.hypot(b.x, b.z) > 76) b.yaw = Math.atan2(-b.x, -b.z);
     b.x += Math.sin(b.yaw) * 0.16;
     b.z += Math.cos(b.yaw) * 0.16;
     b.y = groundHeight(b.x, b.z);
   }
-  if (peers.size)
-    broadcast({ type: "players", players: [...online(), ...bots] });
+  match.tick();
+  football.tick();
+  floor.tick();
+  eggs.tick();
+  jump.tick();
+  const players = online();
+  for (const [ws, p] of peers) {
+    const roster =
+      p.mode === "jump"
+        ? jump.roster
+        : p.mode === "eggs"
+          ? eggs.roster
+          : p.mode === "floor"
+            ? floor.roster
+            : p.mode === "football"
+              ? football.roster
+              : p.mode === "battle"
+                ? match.roster
+                : null;
+    send(ws, {
+      type: "players",
+      jump: p.mode === "jump" ? jump.status() : undefined,
+      eggMatch: p.mode === "eggs" ? eggs.status() : undefined,
+      floor: p.mode === "floor" ? floor.status() : undefined,
+      ball: p.mode === "football" ? football.ball : undefined,
+      players: roster
+        ? roster.entries().map(([, q]) => q)
+        : [...players, ...bots].filter((q) => !q.team && visible(p, q)),
+      users: p.admin
+        ? players.map(({ nick, id }) => ({ nick, id }))
+        : undefined,
+    });
+  }
 }, 67);
 let cpu = process.cpuUsage(),
   last = performance.now(),

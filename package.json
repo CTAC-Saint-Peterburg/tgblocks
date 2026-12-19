@@ -1,9 +1,10 @@
 {
   "name": "tgblocks",
   "private": true,
-  "version": "2.0.0",
+  "version": "4.3.0",
   "type": "module",
   "scripts": {
+    "test": "node --test server/modes.test.js",
     "server": "node server/start.js",
     "dev": "vite",
     "build": "vite build",

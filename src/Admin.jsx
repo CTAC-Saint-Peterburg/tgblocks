@@ -1,12 +1,61 @@
+import JumpClub, { JumpStatus } from "./JumpClub";
+import { spinner } from "./map";
+import EggGame, { EggScore } from "./EggGame";
+import { bowl } from "./map";
+import Fragile, { FloorStatus } from "./Fragile";
+import { tower } from "./map";
+import Football from "./Football";
+import { field } from "./map";
 import React, { useEffect, useLayoutEffect, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Raycaster, Vector2 } from "three";
 import { connect, send, useNet, notify } from "./network";
 import { LunarWorld } from "./Moon";
-import { Shared } from "./Online";
+import { Battle } from "./Battle";
+import { center, maxRadius, chunk } from "./map";
+import { templates } from "./equipment";
+import { tools } from "./arena";
+import { Shared, Preview } from "./Online";
 const observer = { position: [0, 0, 0] };
-function Spectator({ color, brush }) {
+function Spectator({
+  color,
+  brush,
+  radius,
+  arena,
+  fragile,
+  football,
+  eggMode,
+  jumping,
+}) {
+  const last = React.useRef(""),
+    focus = React.useRef({ x: 0, z: 0 }),
+    target = React.useMemo(
+      () =>
+        jumping
+          ? [spinner, 0, 0]
+          : eggMode
+            ? [bowl, 0, 0]
+            : fragile
+              ? [tower, 10, 0]
+              : arena
+                ? [football ? field : center, 0, 0]
+                : [0, 0, 0],
+      [arena],
+    );
+  function track(e) {
+    if (arena) return;
+    const { x, z } = e.target.target,
+      key = [chunk(x), chunk(z), radius].join(",");
+    focus.current = { x, z };
+    if (last.current !== key) {
+      last.current = key;
+      send("view", { x, z, radius });
+    }
+  }
+  useLayoutEffect(() => {
+    if (!arena) send("view", { ...focus.current, radius });
+  }, [radius, arena]);
   const { camera, scene, gl } = useThree();
   useLayoutEffect(() => {
     const el = gl.domElement;
@@ -16,6 +65,7 @@ function Spectator({ color, brush }) {
     }
     function up(e) {
       if (
+        arena ||
         !brush ||
         !start ||
         e.button !== 0 ||
@@ -33,7 +83,7 @@ function Spectator({ color, brush }) {
       );
       const surface = scene.getObjectByName("surface");
       if (!surface) return;
-      const hit = ray.intersectObject(surface)[0];
+      const hit = ray.intersectObject(surface, true)[0];
       if (hit) send("spawn", { x: hit.point.x, z: hit.point.z, color });
     }
     el.addEventListener("pointerdown", down);
@@ -42,25 +92,45 @@ function Spectator({ color, brush }) {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointerup", up);
     };
-  }, [camera, scene, gl, brush, color]);
+  }, [camera, scene, gl, brush, color, arena]);
   return (
     <>
       <color attach="background" args={["#121c35"]} />
       <hemisphereLight args={["#f0f3ff", "#9994b2", 1.65]} />
       <directionalLight position={[6, 12, 8]} intensity={1.7} />
-      <LunarWorld />
+      {jumping ? (
+        <JumpClub />
+      ) : eggMode ? (
+        <EggGame />
+      ) : fragile ? (
+        <Fragile />
+      ) : football ? (
+        <Football />
+      ) : arena ? (
+        <Battle />
+      ) : (
+        <LunarWorld />
+      )}
       <Shared session={observer} />
-      <OrbitControls maxPolarAngle={1.54} />
+      <OrbitControls
+        target={target}
+        onChange={track}
+        maxDistance={arena ? 41 : 600}
+        maxPolarAngle={1.54}
+      />
     </>
   );
 }
 export default function Admin() {
-  const { id, players, stats, world, revision, status } = useNet();
+  const { id, stats, world, revision, status } = useNet();
   const [color, tint] = useState("#ac91ff"),
     [brush, paint] = useState(false),
     [text, setText] = useState(""),
     [list, show] = useState(false);
-  const users = players.filter((p) => !p.bot);
+  const users = useNet((s) => s.users),
+    arena = useNet((s) => s.arena),
+    [radius, setRadius] = useState(14),
+    [catalog, setCatalog] = useState(false);
   useEffect(() => {
     connect(location.origin, "admin");
   }, []);
@@ -128,21 +198,130 @@ export default function Admin() {
             }}
           />
         </label>
-        <h2>Строительство</h2>
-        <input
-          aria-label="Цвет куба"
-          type="color"
-          value={color}
-          onChange={(e) => tint(e.target.value)}
-        />
-        <button aria-pressed={brush} onClick={() => paint(!brush)}>
-          {brush ? "Кисть включена" : "Ставить кубы"}
+        <button onClick={() => send(arena ? "exit" : "enter")}>
+          {arena ? "Вернуться на Луну" : "Наблюдать · Переправа"}
         </button>
-        <p>Клик — куб · ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб</p>
+        {!arena && (
+          <button onClick={() => send("enter", { mode: "football" })}>
+            Наблюдать · Футбол
+          </button>
+        )}
+        {!arena && (
+          <button onClick={() => send("enter", { mode: "floor" })}>
+            Наблюдать · Хрупкий пол
+          </button>
+        )}
+        {!arena && (
+          <button onClick={() => send("enter", { mode: "eggs" })}>
+            Наблюдать · Гоголь-моголь
+          </button>
+        )}
+        {!arena && (
+          <button onClick={() => send("enter", { mode: "jump" })}>
+            Наблюдать · Клуб прыгунов
+          </button>
+        )}
+        {arena?.mode === "jump" ? (
+          <section>
+            <JumpStatus />
+          </section>
+        ) : arena?.mode === "eggs" ? (
+          <section>
+            <EggScore />
+          </section>
+        ) : arena?.mode === "floor" ? (
+          <p>
+            <FloorStatus />
+          </p>
+        ) : arena ? (
+          <p>
+            Blue {arena.score.blue} · {arena.score.red} Red
+          </p>
+        ) : (
+          <label>
+            Радиус · {radius} чанков
+            <input
+              type="range"
+              min="1"
+              max={maxRadius}
+              value={radius}
+              onChange={(e) => setRadius(+e.target.value)}
+            />
+          </label>
+        )}
+        <button onClick={() => setCatalog(!catalog)}>Предметы и API</button>
+        {catalog && (
+          <section>
+            <p>
+              equip · модель и записи → action · use, reloadTool или reloadDone.
+              На Луне команда activate запускает use.
+            </p>
+            {tools.map((t, i) => (
+              <div className="tool-doc" key={t.id}>
+                <Preview cells={templates[i].cells} />
+                <p>
+                  <b>{t.name}</b> · {t.info}
+                  <br />
+                  <code>
+                    {JSON.stringify({
+                      type: "use",
+                      tool: t.id,
+                      dir: [0, 0, -1],
+                    })}
+                  </code>
+                  {t.ammo && (
+                    <>
+                      <br />
+                      Магазин {t.ammo} · reloadTool → reloadDone
+                    </>
+                  )}
+                </p>
+              </div>
+            ))}
+          </section>
+        )}
+        {!arena && (
+          <>
+            <h2>Строительство</h2>
+            <input
+              aria-label="Цвет куба"
+              type="color"
+              value={color}
+              onChange={(e) => tint(e.target.value)}
+            />
+            <button aria-pressed={brush} onClick={() => paint(!brush)}>
+              {brush ? "Кисть включена" : "Ставить кубы"}
+            </button>
+            <p>Клик — куб · ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб</p>
+          </>
+        )}
       </aside>
       {id && (
-        <Canvas key={revision} camera={{ position: [12, 23, 27], far: 260 }}>
-          <Spectator color={color} brush={brush} />
+        <Canvas
+          key={revision + String(!!arena)}
+          camera={{
+            position: arena
+              ? arena.mode === "jump"
+                ? [spinner, 23, 20]
+                : arena.mode === "eggs"
+                  ? [bowl, 32, 23]
+                  : arena.mode === "floor"
+                    ? [tower, 28, 30]
+                    : [arena.mode === "football" ? field : center, 26, 21]
+              : [12, 23, 27],
+            far: 1600,
+          }}
+        >
+          <Spectator
+            color={color}
+            brush={brush}
+            arena={!!arena}
+            jumping={arena?.mode === "jump"}
+            eggMode={arena?.mode === "eggs"}
+            fragile={arena?.mode === "floor"}
+            football={arena?.mode === "football"}
+            radius={radius}
+          />
         </Canvas>
       )}
     </div>
