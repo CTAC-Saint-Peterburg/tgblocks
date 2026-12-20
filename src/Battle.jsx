@@ -1,3 +1,5 @@
+import { Projectiles, Respawn } from "./Effects";
+import { Action, Back, Panel, Mini } from "./Messages";
 import i18n from "i18next";
 import { RaceUI } from "./Race.jsx";
 import { JumpUI } from "./JumpClub";
@@ -16,25 +18,6 @@ import { base, teams, tools, voxel } from "./arena";
 import { useNet, send } from "./network";
 import Bricks from "./Bricks";
 const empty = {};
-function Tracer() {
-  const ref = useRef(),
-    shot = useNet((s) => s.shot);
-  useFrame(() => {
-    if (ref.current) ref.current.visible = performance.now() - shot.time < 110;
-  });
-  if (!shot) return null;
-  return (
-    <line ref={ref}>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          args={[new Float32Array([...shot.from, ...shot.to]), 3]}
-        />
-      </bufferGeometry>
-      <lineBasicMaterial color={teams[shot.team]} />
-    </line>
-  );
-}
 // Rebuild only the strip touched by a block edit.
 const Strip = React.memo(
   function Strip({ startX, changes }) {
@@ -80,7 +63,7 @@ export function Battle() {
   }, [edits]);
   return (
     <>
-      <Tracer />
+      <Projectiles />
       <mesh position={[center, 0, 0]}>
         <sphereGeometry args={[shell, 36, 22]} />
         <meshBasicMaterial color="#a6cde2" side={1} />
@@ -182,7 +165,8 @@ export function FightUI({ input, tool, select }) {
                 )}
         </p>
         {Object.keys(eggs ? eggColors : teams).map((t) => (
-          <button
+          <Action
+            icon={eggs ? "eggs" : football ? "football" : "battle"}
             key={t}
             style={{
               background: eggs ? eggColors[t] : teams[t],
@@ -191,9 +175,11 @@ export function FightUI({ input, tool, select }) {
             onClick={() => send("team", { team: t })}
           >
             {eggs ? i18n.t(names[t]) : t.toUpperCase()}
-          </button>
+          </Action>
         ))}
-        <button onClick={() => send("exit")}>{i18n.t("В хаб")}</button>
+        <Action icon="exit" onClick={() => send("exit")}>
+          {i18n.t("В хаб")}
+        </Action>
       </div>
     );
   if (!arena) return null;
@@ -204,21 +190,26 @@ export function FightUI({ input, tool, select }) {
   if (arena.mode === "football")
     return (
       <>
-        <div className="score">
+        <Panel icon="football">
           <b>Blue {arena.score.blue}</b> ·{" "}
           <strong>{arena.score.red} Red</strong>
           <br />
           {arena.team.toUpperCase()} · {i18n.t("до 5")}
-        </div>
-        <button className="back-hub" onClick={() => send("exit")}>
-          {i18n.t("В хаб")}
-        </button>
+        </Panel>
+        <Back />
+      </>
+    );
+  if (me?.dead)
+    return (
+      <>
+        <Respawn until={me.dead} />
+        <Back />
       </>
     );
   const index = tools.findIndex((t) => t.id === tool);
   return (
     <>
-      <div className="score">
+      <Panel icon="battle">
         <b>Blue {arena.score.blue}</b> · <strong>{arena.score.red} Red</strong>
         <br />♥ {me?.hp ?? 100} · {me?.points || 0} {i18n.t("очк.")} ·{" "}
         {me?.reload
@@ -232,21 +223,23 @@ export function FightUI({ input, tool, select }) {
           : Object.values(arena.carriers).includes(me?.id)
             ? i18n.t("Вернитесь на базу")
             : arena.team.toUpperCase()}
-      </div>
+      </Panel>
       <div className="belt">
         {tools.map((t, i) => (
-          <button
+          <Action
+            icon={t.id}
             key={t.id}
             title={t.info}
             aria-pressed={tool === t.id}
             onClick={() => select(t.id)}
           >
             {i18n.t(t.name)}
-          </button>
+          </Action>
         ))}
       </div>
       <div className="fire">
-        <button
+        <Action
+          icon={index < 3 ? "fire" : tool}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             input.fire = true;
@@ -257,12 +250,14 @@ export function FightUI({ input, tool, select }) {
           onPointerCancel={() => (input.fire = false)}
         >
           {index < 3 ? i18n.t("Огонь") : i18n.t(tools[index].name)}
-        </button>
-        <button onClick={() => send("reloadTool", { tool })}>↻</button>
+        </Action>
+        <Action
+          icon="reload"
+          aria-label={i18n.t("Зарядка")}
+          onClick={() => send("reloadTool", { tool })}
+        />
       </div>
-      <button className="back-hub" onClick={() => send("exit")}>
-        {i18n.t("В хаб")}
-      </button>
+      <Back />
     </>
   );
 }

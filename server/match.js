@@ -1,3 +1,4 @@
+import { respawnMs } from "../src/animation.js";
 import { report } from "./results.js";
 import {
   tools,
@@ -145,7 +146,9 @@ export function createMatch(peers, send, models, loadouts = new Map()) {
       emit({
         type: "shot",
         from: [p.x, p.y + 1.55, p.z],
-        to: hit.pos || [
+        impact: !!hit.pos,
+        tool: tool.id,
+        to: hit.point || [
           p.x + 85 * m.dir[0],
           p.y + 1.65 + 85 * m.dir[1],
           p.z + 85 * m.dir[2],
@@ -183,7 +186,7 @@ export function createMatch(peers, send, models, loadouts = new Map()) {
     function damage(q, value) {
       q.hp = Math.max(0, q.hp - value);
       if (!q.hp) {
-        q.dead = now + 3000;
+        q.dead = now + respawnMs;
         q.reload = 0;
         release(q);
         p.points++;

@@ -14,7 +14,7 @@ import { useEditor, useHouse, useBuilding } from "./store";
 import { housePart } from "./house";
 import { parts } from "./model";
 import "./style.css";
-import { admin, useNet, writeLocal, send } from "./network";
+import { notify as message, admin, useNet, writeLocal, send } from "./network";
 import { Alerts, items, saveItem } from "./Online";
 import { useItem, itemPart } from "./store";
 import Admin from "./Admin";
@@ -109,15 +109,9 @@ function App() {
       setBusy(false);
     }
   }
-  const [msg, message] = useState(""),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     { t } = useTranslation();
-  useEffect(() => {
-    if (msg) {
-      const timer = setTimeout(() => message(""), 3800);
-      return () => clearTimeout(timer);
-    }
-  }, [msg]);
+
   async function download() {
     if (isItem) {
       if (!count || !itemName.trim())
@@ -574,14 +568,9 @@ function App() {
           {t("Клик — действие · Перетаскивание — вращение")}
         </span>
         <span>
-          TG BLOCKS <i /> V4.6
+          TG BLOCKS <i /> V4.10
         </span>
       </footer>
-      {msg && (
-        <div className="toast" role="status">
-          {msg}
-        </div>
-      )}
     </>
   );
 }

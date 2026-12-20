@@ -1,3 +1,4 @@
+import { fallPose, flightMs, respawnMs } from "../src/animation.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMatch } from "./match.js";
@@ -49,7 +50,8 @@ test("Гора закрывает базы, боты стреляют и дос�
 
 test("Футбол с ботами, замены, новое лобби, отскок и пять голов", (t) => {
   let seed = 5,
-    goals = 0;
+    goals = 0,
+    bursts = 0;
   t.mock.method(
     Math,
     "random",
@@ -58,6 +60,7 @@ test("Футбол с ботами, замены, новое лобби, отс�
   const peers = new Map([["observer", { mode: "football", watch: true }]]),
     mode = createFootball(peers, (_, m) => {
       if (m.type === "message") goals++;
+      if (m.type === "effect" && m.kind === "goal") bursts++;
     });
   function ticks(n) {
     for (let i = 0; i < n; i++) mode.tick();
@@ -65,6 +68,7 @@ test("Футбол с ботами, замены, новое лобби, отс�
   ticks(3200);
   assert.equal(mode.roster.bots.size, 4);
   assert.ok(goals > 0);
+  assert.equal(bursts, goals);
   for (let i = 0; i < 4; i++) {
     const p = { id: i, x: -6, z: -8 };
     peers.set(i, p);
@@ -420,4 +424,98 @@ test("Общий чат · смена дня, текст, ограничение
   assert.equal((await history())[0].text, "<b>test</b>");
   handle = createChat(file);
   assert.equal((await history()).length, 1);
+});
+import { playEmote, updateEmote } from "./emotes.js";
+import { emotes, samplePose } from "../src/emotes.js";
+test("Эмоции · сервер проверяет покой и имя, синхронизирует фазу и отменяет жест при движении", () => {
+  const p = { x: 0, y: 0.12, z: 0 };
+  updateEmote(p, 0);
+  assert.equal(playEmote(p, "wave", 45), false);
+  assert.equal(playEmote(p, "constructor", 400), false);
+  assert.equal(playEmote(p, "wave", 400), true);
+  assert.equal(playEmote(p, "cry", 500), false);
+  updateEmote(p, 900);
+  assert.deepEqual(p.emote, { name: "wave", elapsed: 500 });
+  p.x = 0.03;
+  updateEmote(p, 920);
+  assert.equal(p.emote, undefined);
+  assert.equal(playEmote(p, "victory", 940), false);
+  assert.equal(playEmote(p, "victory", 1120), true);
+  updateEmote(p, 1120 + emotes.victory.duration);
+  assert.equal(p.emote, undefined);
+  p.dead = 1;
+  assert.equal(playEmote(p, "tired", 5000), false);
+});
+test("Эмоции · смена режима, прыжок и присед прерывают жест, наблюдатель не может его начать", () => {
+  const p = { x: 0, y: 0.12, z: 0 };
+  updateEmote(p, 0);
+  assert.ok(playEmote(p, "tired", 150));
+  Object.assign(p, { mode: "jump", y: 0, vy: 0 });
+  updateEmote(p, 200);
+  assert.equal(p.emote, undefined);
+  assert.ok(playEmote(p, "cry", 400));
+  p.vy = 2;
+  updateEmote(p, 500);
+  assert.equal(p.emote, undefined);
+  p.vy = 0;
+  updateEmote(p, 700);
+  assert.ok(playEmote(p, "victory", 900));
+  p.crouch = true;
+  updateEmote(p, 950);
+  assert.equal(p.emote, undefined);
+  Object.assign(p, { crouch: false, admin: true });
+  assert.equal(playEmote(p, "wave", 1300), false);
+});
+test("Эмоции · все дорожки заканчиваются нейтральной позой", () => {
+  for (const clip of Object.values(emotes)) {
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const values = Object.values(samplePose(clip, t)).flat();
+      assert.ok(values.every(Number.isFinite));
+      if (t === 0 || t === 1) assert.ok(values.every((v) => v === 0));
+      else assert.ok(values.some((v) => Math.abs(v) > 0.01));
+    }
+  }
+});
+test("Арена · попадание сразу, полёт отдельно, возрождение через 3 с", (t) => {
+  let now = 10000;
+  t.mock.method(Date, "now", () => now);
+  const a = { id: "a", x: 0, z: -10 },
+    b = { id: "b", x: 0, z: -10 };
+  const peers = new Map([
+      [1, a],
+      [2, b],
+    ]),
+    shots = [];
+  const game = createMatch(
+    peers,
+    (ws, m) => {
+      if (ws === 1 && m.type === "shot") shots.push(m);
+    },
+    { pulse: "pulse" },
+  );
+  for (const [ws, p] of peers) {
+    game.command(ws, p, { type: "enter" });
+    game.command(ws, p, { type: "team", team: ws === 1 ? "blue" : "red" });
+  }
+  Object.assign(b, { x: a.x + 5, z: a.z, y: a.y });
+  const shoot = () =>
+    game.command(1, a, { type: "use", tool: "pulse", dir: [1, 0, 0] });
+  shoot();
+  assert.equal(b.hp, 45);
+  assert.ok(shots[0].hit && shots[0].impact);
+  assert.equal(shots[0].to[1], 1.65);
+  assert.ok(flightMs(5) < flightMs(80));
+  now += 500;
+  shoot();
+  assert.equal(b.dead, now + 3000);
+  assert.equal(respawnMs, 3000);
+  assert.ok(fallPose(2000).angle < -1.5);
+  assert.equal(fallPose(0).scale, 0);
+  now += 2999;
+  game.tick();
+  assert.equal(b.hp, 0);
+  now++;
+  game.tick();
+  assert.equal(b.hp, 100);
+  assert.equal(b.dead, 0);
 });

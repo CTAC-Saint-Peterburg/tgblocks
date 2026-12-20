@@ -1,3 +1,15 @@
+import { pokerRoom } from "./poker.js";
+import {
+  announcements,
+  hall,
+  shop,
+  prices,
+  nearby,
+  walkable,
+} from "../src/hub.js";
+import { pitAt } from "../src/map.js";
+import { createResources } from "./resources.js";
+import { playEmote, updateEmote } from "./emotes.js";
 import { createChat } from "./chat.js";
 import { createRace } from "./race.js";
 import { raceGate } from "../src/map.js";
@@ -21,7 +33,14 @@ import { resolve, extname, sep } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
-import { groundHeight, plots, craters, installMap, hub } from "../src/map.js";
+import {
+  groundHeight,
+  plots,
+  craters,
+  installMap,
+  hub,
+  portals,
+} from "../src/map.js";
 import { createMatch } from "./match.js";
 import { tools } from "../src/arena.js";
 import { createFootball } from "./football.js";
@@ -53,7 +72,7 @@ function cancel(ws) {
 }
 function readWorld() {
   const { house, ...map } = JSON.parse(readFileSync(file, "utf8"));
-  for (const plot of map.plots) if (plot.z === -16) plot.z = -28;
+  for (const plot of map.plots) if ([-16, -28].includes(plot.z)) plot.z = -43;
   map.houses ??= house ? [house] : [];
   return map;
 }
@@ -73,6 +92,7 @@ function commit(next) {
   renameSync(file + ".tmp", file);
   world = next;
 }
+world.hall ??= hall;
 commit(world);
 installMap(world);
 const assetPath = (id) => resolve(dir, "assets", id + ".json");
@@ -84,6 +104,19 @@ function broadcast(data, filter = () => true) {
   for (const [ws, p] of peers)
     if (ws.readyState === 1 && filter(p)) ws.send(body);
 }
+const nature = createResources(resolve(dir, "resources.json"), peers, send);
+setInterval(() => nature.tick(), 500).unref();
+const room = pokerRoom(peers, send, () => world.hall || hall);
+let lastTables = "";
+setInterval(() => {
+  room.tick();
+  const tables = room.publicView(),
+    signature = JSON.stringify(tables);
+  if (lastTables !== signature) {
+    lastTables = signature;
+    broadcast({ type: "tables", tables }, (p) => !p.mode);
+  }
+}, 200).unref();
 const online = () => [...peers.values()].filter((p) => !p.admin);
 const color = (c) => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c);
 function check(ok, msg = "Неверные данные") {
@@ -212,6 +245,7 @@ function view(ws, p, force = false) {
       if (visible(p, group[0]) && (force || !visible(previous, group[0])))
         objects.push(...group);
     }
+  nature.sync(ws, p);
   send(ws, {
     type: "chunks",
     cx,
@@ -295,7 +329,99 @@ function spawn(ws, p, m) {
   publishObject("object", object);
 }
 function handle(ws, p, m) {
+  if (m.type === "poker") {
+    room.command(ws, p, m);
+    if (p.poker) nature.cancel(p);
+    return;
+  }
+  if (
+    p.poker &&
+    [
+      "move",
+      "enter",
+      "emote",
+      "harvest",
+      "spawn",
+      "hand",
+      "house",
+      "climb",
+      "trade",
+    ].includes(m.type)
+  )
+    return;
+  if (m.type === "hall") {
+    const { x, z } = m;
+    check(
+      p.admin &&
+        Number.isInteger(x) &&
+        Number.isInteger(z) &&
+        Math.hypot(Math.abs(x) + 8.5, Math.abs(z) + 4.6) < hub - 1,
+      "Выберите место внутри купола",
+    );
+    check(
+      ![...peers.values()].some((q) => q.poker),
+      "Дождитесь выхода игроков",
+    );
+    const center = { x, z };
+    check(
+      [shop, { x: 0, z: 0 }, ...portals.map(([x, z]) => ({ x, z }))].every(
+        (o) => Math.abs(x - o.x) > 11 || Math.abs(z - o.z) > 7,
+      ),
+      "Рядом вход, магазин или портал",
+    );
+    check(
+      [...peers.values()].every(
+        (o) => o.admin || o.mode || walkable(o.x, o.z, center),
+      ),
+      "Место занято игроком",
+    );
+    commit({ ...world, hall: center });
+    broadcast({ type: "hall", center });
+    return;
+  }
+  if (m.type === "trade") {
+    check(
+      !p.admin && !p.gate && !p.mode && nearby(p) === "shop",
+      "Подойдите к прилавку",
+    );
+    check(
+      Object.hasOwn(prices, m.item) &&
+        Number.isInteger(m.count) &&
+        m.count > 0 &&
+        m.count <= 999,
+      "Неверный обмен",
+    );
+    send(ws, {
+      type: "trade",
+      item: m.item,
+      count: m.count,
+      coins: m.count * prices[m.item],
+    });
+    return;
+  }
   switch (m.type) {
+    case "zone":
+    case "hand":
+    case "harvest":
+    case "wear":
+      nature.command(ws, p, m);
+      break;
+    case "climb": {
+      const pit = pitAt(p.x, p.z);
+      if (!p.mode && !p.admin && pit && p.y < pit.base - 0.25) {
+        const x = pit.x + pit.radius + 1,
+          z = pit.z;
+        send(ws, {
+          type: "teleport",
+          position: [x, groundHeight(x, z), z],
+          yaw: Math.PI / 2,
+        });
+      }
+      break;
+    }
+    case "emote":
+      playEmote(p, m.name, performance.now());
+      break;
     case "grab":
       if (p.mode === "race") race.grab(p);
       else eggs.interact(p);
@@ -314,6 +440,7 @@ function handle(ws, p, m) {
     case "team":
     case "use":
     case "reloadTool":
+      if (m.type === "enter") nature.cancel(p);
       if (m.type === "exit") {
         eggs.leave(p);
         floor.leave(p);
@@ -499,7 +626,11 @@ function handle(ws, p, m) {
         }
       } else if (m.type === "message") {
         check(typeof m.text === "string" && m.text.trim());
-        broadcast({ type: "message", text: m.text.slice(0, 500) });
+        broadcast({
+          type: "message",
+          text: m.text.slice(0, 500),
+          icon: Object.hasOwn(announcements, m.icon) ? m.icon : "info",
+        });
       } else if (m.type === "file") {
         check(
           typeof m.name === "string" &&
@@ -578,6 +709,8 @@ function listen(admin) {
     ws.on("close", () => {
       clearTimeout(timeout);
       if (peers.has(ws)) {
+        room.leave(ws, peers.get(ws));
+        nature.cancel(peers.get(ws));
         loadouts.delete(peers.get(ws).id);
         eggs.leave(peers.get(ws));
         floor.leave(peers.get(ws));
@@ -613,6 +746,7 @@ function listen(admin) {
             world: { ...world, objects: [] },
           });
           view(ws, p, true);
+          send(ws, { type: "tables", tables: room.publicView() });
           return;
         }
         handle(ws, peers.get(ws), m);
@@ -641,6 +775,16 @@ setInterval(() => {
   for (const b of bots) {
     if (Math.random() < 0.025) b.yaw += (Math.random() - 0.5) * 4;
     if (Math.hypot(b.x, b.z) > 76) b.yaw = Math.atan2(-b.x, -b.z);
+    if (
+      !walkable(
+        b.x + Math.sin(b.yaw) * 0.16,
+        b.z + Math.cos(b.yaw) * 0.16,
+        world.hall,
+      )
+    ) {
+      b.yaw += Math.PI * 0.73;
+      continue;
+    }
     b.x += Math.sin(b.yaw) * 0.16;
     b.z += Math.cos(b.yaw) * 0.16;
     b.y = groundHeight(b.x, b.z);
@@ -652,6 +796,8 @@ setInterval(() => {
   jump.tick();
   race.tick();
   const players = online();
+  const frameTime = performance.now();
+  for (const p of players) updateEmote(p, frameTime);
   for (const [ws, p] of peers) {
     const roster =
       p.mode === "race"

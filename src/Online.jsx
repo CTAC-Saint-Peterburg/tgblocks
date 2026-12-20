@@ -1,7 +1,11 @@
+import { Fall } from "./Effects";
+import { Message } from "./Messages";
+export { Preview, Alerts } from "./Messages";
 import { useTranslation } from "react-i18next";
 import { readLocal } from "./network";
 import { names } from "./eggs";
 import { EggCarrier } from "./EggGame";
+import { FieldHand } from "./Nature";
 import { Weapon } from "./Motion";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -9,7 +13,6 @@ import { Html } from "@react-three/drei";
 import { Vector3 } from "three";
 import {
   admin,
-  spawnItem,
   send,
   useNet,
   nearby,
@@ -128,34 +131,10 @@ export function Lobby() {
         {status === "Подключение…" ? (
           <LoadingBar />
         ) : (
-          status && <p>{t(status)}</p>
+          status && <Message icon="error">{t(status)}</Message>
         )}
       </form>
     </section>
-  );
-}
-export function Alerts() {
-  const notice = useNet((s) => s.notice),
-    file = useNet((s) => s.file);
-  return (
-    <>
-      {notice && (
-        <div className="toast" role="status">
-          {notice}
-        </div>
-      )}
-      {file && (
-        <div className="incoming">
-          <a
-            download={file.name}
-            href={"data:application/octet-stream;base64," + file.data}
-          >
-            Скачать · {file.name}
-          </a>
-          <button onClick={() => useNet.setState({ file: null })}>×</button>
-        </div>
-      )}
-    </>
   );
 }
 function Remote({ player }) {
@@ -172,7 +151,13 @@ function Remote({ player }) {
   }, [player.id]);
   useFrame(({ clock }, dt) => {
     target.set(player.x, player.y, player.z);
-    const moving = ref.current.position.distanceToSquared(target) > 0.001;
+    const moving =
+      !player.dead && ref.current.position.distanceToSquared(target) > 0.001;
+    if (
+      player.mode === "battle" &&
+      ref.current.position.distanceToSquared(target) > 16
+    )
+      ref.current.position.copy(target);
     ref.current.position.lerp(target, 1 - Math.exp(-dt * 14));
     ref.current.rotation.y = player.yaw;
     if (legs.current.leftLeg) {
@@ -196,7 +181,8 @@ function Remote({ player }) {
           </mesh>
         )
       )}
-      {player.weapon && (
+      {!player.mode && player.hand && <FieldHand player={player} />}
+      {!player.dead && player.weapon && (
         <group position={[0.36, 1.3, 0.52]} scale={0.045} rotation-y={Math.PI}>
           <Weapon id={player.id} asset={player.weapon} />
         </group>
@@ -210,36 +196,43 @@ function Remote({ player }) {
       {player.asset && !asset ? (
         <Missing asset={player.asset} position={[0, 0.5, 0]} />
       ) : (
-        <Avatar
-          model={asset || standardSkin}
-          legs={legs}
-          crouch={player.mode === "jump" && player.crouch}
-        />
+        <Fall until={player.mode === "battle" && player.dead}>
+          <Avatar
+            model={asset || standardSkin}
+            wear={player.wear}
+            emote={player.emote}
+            legs={legs}
+            crouch={player.mode === "jump" && player.crouch}
+          />
+        </Fall>
       )}
-      <Html
-        center
-        position={[0, player.mode === "eggs" ? 3.34 : 2.3, 0]}
-        zIndexRange={[2, 0]}
-        style={{ pointerEvents: "none" }}
-      >
-        <span className="nickname">
-          {player.team && player.team !== "solo" && (
-            <b
-              style={{
-                color:
-                  player.team === "yellow"
-                    ? "#ffd14b"
-                    : player.team === "red"
-                      ? "#ff6868"
-                      : "#70bdff",
-              }}
-            >
-              {player.mode === "eggs" ? names[player.team] : player.team} ·{" "}
-            </b>
-          )}
-          {player.nick}
-        </span>
-      </Html>
+      {!player.dead && (
+        <Html
+          center
+          position={[0, player.mode === "eggs" ? 3.34 : 2.3, 0]}
+          zIndexRange={[2, 0]}
+          style={{ pointerEvents: "none" }}
+        >
+          <span className="nickname">
+            {player.team && player.team !== "solo" && (
+              <b
+                style={{
+                  color:
+                    player.team === "yellow"
+                      ? "#ffd14b"
+                      : player.team === "red"
+                        ? "#ff6868"
+                        : "#70bdff",
+                }}
+              >
+                {player.mode === "eggs" ? names[player.team] : player.team}{" "}
+                ·{" "}
+              </b>
+            )}
+            {player.nick}
+          </span>
+        </Html>
+      )}
     </group>
   );
 }
@@ -316,7 +309,8 @@ export function Shared({ session }) {
         .filter(
           (p) =>
             p.id !== id &&
-            !p.dead &&
+            !p.poker &&
+            (!p.dead || p.mode === "battle") &&
             (arena ||
               admin ||
               Math.hypot(p.x - session.position[0], p.z - session.position[2]) <
@@ -346,134 +340,4 @@ export function saveItem(name, cells, motion) {
     (i) => i.name !== name,
   );
   writeLocal(library, JSON.stringify([{ name, cells, ...motion }, ...list]));
-}
-export function Preview({ cells }) {
-  const ref = useRef();
-  useEffect(() => {
-    const ctx = ref.current.getContext("2d");
-    const points = Object.entries(cells)
-      .map(([k, c]) => [...k.split(",").map(Number), c])
-      .sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
-    const project = ([x, y, z]) => [(x - z) * 4, (x + z) * 2 - y * 4];
-    const coords = points.map(project),
-      xs = coords.map((p) => p[0]),
-      ys = coords.map((p) => p[1]);
-    const minX = Math.min(...xs),
-      minY = Math.min(...ys),
-      maxX = Math.max(...xs),
-      maxY = Math.max(...ys);
-    const scale = 110 / Math.max(maxX - minX + 8, maxY - minY + 8);
-    ctx.setTransform(
-      scale,
-      0,
-      0,
-      scale,
-      64 - (scale * (minX + maxX)) / 2,
-      64 - (scale * (minY + maxY)) / 2,
-    );
-    for (const p of points) {
-      const [x, y] = project(p);
-      const face = (vertices, shade) => {
-        ctx.beginPath();
-        for (const [u, v] of vertices) ctx.lineTo(x + u, y + v);
-        ctx.closePath();
-        ctx.fillStyle = p[3];
-        ctx.fill();
-        ctx.fillStyle = shade;
-        ctx.fill();
-      };
-      face(
-        [
-          [0, -4],
-          [4, -2],
-          [0, 0],
-          [-4, -2],
-        ],
-        "#fff2",
-      );
-      face(
-        [
-          [-4, -2],
-          [0, 0],
-          [0, 4],
-          [-4, 2],
-        ],
-        "#0001",
-      );
-      face(
-        [
-          [0, 0],
-          [4, -2],
-          [4, 2],
-          [0, 4],
-        ],
-        "#0004",
-      );
-    }
-  }, [cells]);
-  return <canvas width="128" height="128" ref={ref} />;
-}
-export function Inventory({ session }) {
-  const { t } = useTranslation();
-  const [open, toggle] = useState(false);
-  const list = open ? items() : [];
-  return (
-    <div className="inventory">
-      <button
-        aria-expanded={open}
-        aria-label={t("Мои предметы")}
-        title={t("Мои предметы")}
-        onClick={() => toggle(!open)}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="23"
-          height="23"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        >
-          <path
-            d="M12 2 22 7.5v10L12 23 2 17.5v-10Z"
-            fill="#aa91ff"
-            fillOpacity=".42"
-          />
-          <path d="m2 7.5 10 5.4 10-5.4M12 13v10M7 5l10 5.4v4" />
-        </svg>
-        <span>{t("Мои предметы")}</span>
-      </button>
-      {open && (
-        <div>
-          {!list.length && <p>{t("Создайте предмет в редакторе")}</p>}
-          {list.map((i) => (
-            <button
-              key={i.name}
-              onClick={() => {
-                const [x, , z] = session.position,
-                  d = Math.max(
-                    1.5,
-                    Math.min(5, 2.3 / Math.tan(Math.max(0.01, session.pitch))),
-                  );
-                spawnItem(
-                  i,
-                  x - Math.sin(session.yaw) * d,
-                  z - Math.cos(session.yaw) * d,
-                );
-                toggle(false);
-              }}
-            >
-              <Preview cells={i.cells} />
-              {templates.includes(i)
-                ? i.name
-                    .split(" · ")
-                    .map((k) => t(k))
-                    .join(" · ")
-                : i.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }

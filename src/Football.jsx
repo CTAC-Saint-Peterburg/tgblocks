@@ -1,3 +1,4 @@
+import { GoalEffects } from "./Effects";
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { field } from "./map";
@@ -41,6 +42,7 @@ export default function Football() {
         <meshBasicMaterial side={1} color="#a6d7ef" />
       </mesh>
       <Bricks boxes={boxes} />
+      <GoalEffects />
       <mesh rotation-x={-Math.PI / 2} position-y={0.02}>
         <ringGeometry args={[3, 3.12, 48]} />
         <meshBasicMaterial color="white" />

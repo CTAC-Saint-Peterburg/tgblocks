@@ -1,3 +1,4 @@
+import { Action, Back, Panel, Mini } from "./Messages";
 import i18n from "i18next";
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -7,17 +8,21 @@ import { Color, Matrix4 } from "three";
 import { useNet, send, admin } from "./network";
 
 function Layer({ level, tiles }) {
-  const ref = useRef();
+  const ref = useRef(),
+    warning = useRef([]),
+    matrix = React.useMemo(() => new Matrix4(), []);
   const body = useRef(),
     tops = useRef();
   React.useLayoutEffect(() => {
     const matrix = new Matrix4(),
       tint = new Color();
     let count = 0;
+    warning.current = [];
     for (let i = level * area; i < (level + 1) * area; i++) {
       if (tiles[i] === 2) continue;
       const [x, y, z] = location(i),
         hot = tiles[i] === 1;
+      if (hot) warning.current.push({ count, x, y, z });
       body.current.setMatrixAt(count, matrix.makeTranslation(x, y - 0.2, z));
       body.current.setColorAt(
         count,
@@ -33,7 +38,15 @@ function Layer({ level, tiles }) {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }, [tiles, level]);
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
+    for (const { count, x, y, z } of warning.current) {
+      const shake = Math.sin(clock.elapsedTime * 47 + x + z) * 0.045;
+      tops.current.setMatrixAt(
+        count,
+        matrix.makeRotationZ(shake).setPosition(x, y - 0.07 + shake, z),
+      );
+    }
+    if (warning.current.length) tops.current.instanceMatrix.needsUpdate = true;
     ref.current.visible =
       admin || level * gap < camera.userData.followHeight + 2.6;
   });
@@ -113,12 +126,10 @@ export function FloorStatus() {
 export function FloorUI() {
   return (
     <>
-      <div className="score">
+      <Panel icon="floor" className="">
         <FloorStatus />
-      </div>
-      <button className="back-hub" onClick={() => send("exit")}>
-        {i18n.t("В хаб")}
-      </button>
+      </Panel>
+      <Back />
     </>
   );
 }

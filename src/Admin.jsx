@@ -1,3 +1,6 @@
+import { announcements } from "./hub";
+import { HallSettings } from "./Social";
+import { ZonePanel, ZoneMarkers, useZoneCamera } from "./ZoneEditor";
 import Race, { RaceStatus } from "./Race.jsx";
 import { mountainZ } from "./map";
 import JumpClub, { JumpStatus } from "./JumpClub";
@@ -31,6 +34,9 @@ function Spectator({
   jumping,
   racing,
 }) {
+  const controls = React.useRef();
+  useZoneCamera(controls, arena);
+  const editingZones = useNet((s) => s.editingZones);
   const last = React.useRef(""),
     focus = React.useRef({ x: 0, z: 0 }),
     target = React.useMemo(
@@ -119,7 +125,9 @@ function Spectator({
         <LunarWorld />
       )}
       <Shared session={observer} />
+      {!arena && editingZones && <ZoneMarkers controls={controls} />}
       <OrbitControls
+        ref={controls}
         target={target}
         onChange={track}
         maxDistance={racing ? 80 : arena ? 41 : 600}
@@ -129,10 +137,11 @@ function Spectator({
   );
 }
 export default function Admin() {
-  const { id, stats, world, revision, status } = useNet();
+  const { id, stats, world, revision, status, editingZones } = useNet();
   const [color, tint] = useState("#ac91ff"),
     [brush, paint] = useState(false),
     [text, setText] = useState(""),
+    [icon, setIcon] = useState("info"),
     [list, show] = useState(false);
   const users = useNet((s) => s.users),
     arena = useNet((s) => s.arena),
@@ -154,6 +163,21 @@ export default function Admin() {
           Цикл событий {stats.load ?? 0}%<br />
           Объекты {world.objects.length}
         </div>
+        {!arena && (
+          <>
+            <button
+              aria-pressed={!!editingZones}
+              onClick={() => {
+                paint(false);
+                useNet.setState({ editingZones: !editingZones });
+              }}
+            >
+              Зоны ресурсов
+            </button>
+            {editingZones && <ZonePanel />}
+            <HallSettings />
+          </>
+        )}
         <button
           onClick={() =>
             id ? send("reload") : connect(location.origin, "admin")
@@ -173,7 +197,7 @@ export default function Admin() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            send("message", { text });
+            send("message", { text, icon });
             setText("");
           }}
         >
@@ -184,6 +208,17 @@ export default function Admin() {
             maxLength={500}
             onChange={(e) => setText(e.target.value)}
           />
+          <select
+            aria-label="Миниатюра"
+            value={icon}
+            onChange={(e) => setIcon(e.target.value)}
+          >
+            {Object.entries(announcements).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
           <button>Отправить всем</button>
         </form>
         <label>
@@ -305,7 +340,13 @@ export default function Admin() {
               value={color}
               onChange={(e) => tint(e.target.value)}
             />
-            <button aria-pressed={brush} onClick={() => paint(!brush)}>
+            <button
+              aria-pressed={brush}
+              onClick={() => {
+                useNet.setState({ editingZones: false });
+                paint(!brush);
+              }}
+            >
               {brush ? "Кисть включена" : "Ставить кубы"}
             </button>
             <p>Клик — куб · ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб</p>

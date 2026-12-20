@@ -1,3 +1,4 @@
+import { Message } from "./Messages";
 import { count, skinsWith, housesWith, restoreHouse } from "./library";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,7 +135,7 @@ function Chat() {
       <small>{t("История очищается в 00:00 UTC")}</small>
       <div className="chat-log" ref={log}>
         {messages.map((m, i) => (
-          <p key={i}>
+          <Message key={i} icon="info">
             <small>
               {new Date(m.time).toLocaleTimeString([], {
                 hour: "2-digit",
@@ -142,10 +143,10 @@ function Chat() {
               })}
             </small>{" "}
             <b>{m.nick}</b> {m.text}
-          </p>
+          </Message>
         ))}
       </div>
-      {error && <p role="alert">{t(error)}</p>}
+      {error && <Message icon="error">{t(error)}</Message>}
       <input
         aria-label={t("Ник")}
         placeholder={t("Ник")}

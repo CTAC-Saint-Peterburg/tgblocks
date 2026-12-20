@@ -164,7 +164,6 @@ function Mascot({ model }) {
       (t % 9 < 4 ? 1 : 0) *
       (2.38 + 0.23 * Math.sin(t * 11));
     leftArm.rotation.z = a;
-    leftArm.position.set(6 + 5 * Math.sin(a), 23 - 5 * Math.cos(a), 0);
   });
   return (
     <group rotation={[0.135, 0, 0]}>

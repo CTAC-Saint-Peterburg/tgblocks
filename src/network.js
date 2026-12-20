@@ -1,3 +1,6 @@
+import { installBeds } from "./map";
+import { layout, resources, gear } from "./resources";
+import i18next from "i18next";
 import { create } from "zustand";
 import { installMap, plots, visible as inView } from "./map";
 export const admin = !!document.querySelector("meta[name=spectator]");
@@ -15,8 +18,14 @@ export const useNet = create(() => ({
   gate: null,
   teleport: null,
   users: [],
+  zones: [],
+  clockOffset: 0,
+  bag: readLocal("tg.bag.v1", {}),
+  inventoryOpen: false,
+  activeSlot: -1,
   view: { cx: 0, cz: 0, radius: 14 },
   pending: [],
+  effects: [],
   actions: {},
   equipped: {},
   ball: null,
@@ -24,23 +33,29 @@ export const useNet = create(() => ({
   players: [],
   assets: {},
   stats: {},
-  notice: "",
+  notices: [],
   file: null,
   loading: 0,
   status: "",
   revision: 0,
 }));
 const update = useNet.setState;
-let socket, timer, upload;
+let socket,
+  sequence = 0,
+  upload;
 export function spawnItem(item, x, z) {
   if (upload) return notify("Дождитесь загрузки");
   upload = { cells: item.cells, clips: item.clips };
   send("spawn", { x, z });
 }
-export function notify(notice) {
-  update({ notice });
-  clearTimeout(timer);
-  timer = setTimeout(() => update({ notice: "" }), 5000);
+export function notify(text, icon = "info", duration = 4200) {
+  if (!text) return;
+  const id = ++sequence;
+  update((s) => ({ notices: [...s.notices.slice(-2), { id, text, icon }] }));
+  setTimeout(
+    () => update((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
+    duration,
+  );
 }
 export function send(type, data = {}) {
   if (socket?.readyState === 1) socket.send(JSON.stringify({ ...data, type }));
@@ -70,6 +85,7 @@ function drop(key) {
   update({ assets });
 }
 window.addEventListener("storage", (e) => {
+  if (e.key === "tg.bag.v1") useNet.setState({ bag: readLocal(e.key, {}) });
   if (e.key?.startsWith(prefix) && !e.newValue) drop(e.key);
 });
 export function writeLocal(key, value) {
@@ -156,6 +172,19 @@ export function connect(url, nick) {
       notify("Не удалось сохранить статистику");
     }
   }
+  installBeds([]);
+  update({
+    zones: [],
+    poker: null,
+    tradeOpen: false,
+    hubTarget: null,
+    tables: [],
+    inventoryOpen: false,
+    activeSlot: -1,
+    scan: 0,
+    underground: false,
+    harvestLabel: "",
+  });
   socket?.close();
   upload = null;
   waiting.clear();
@@ -164,6 +193,7 @@ export function connect(url, nick) {
   update({
     loading: admin ? 0 : 1,
     status: "Подключение…",
+    effects: [],
     actions: {},
     equipped: {},
     ball: null,
@@ -196,6 +226,69 @@ export function connect(url, nick) {
     if (ws !== socket) return;
     const m = JSON.parse(e.data);
     switch (m.type) {
+      case "hall":
+        update((s) => ({ world: { ...s.world, hall: m.center } }));
+        notify(i18next.t("Зал перемещён"), "poker");
+        break;
+      case "tables":
+        update({ tables: m.tables });
+        break;
+      case "poker":
+        update({ poker: m.game, inventoryOpen: false, tradeOpen: false });
+        break;
+      case "trade": {
+        const bag = readLocal("tg.bag.v1", {});
+        if (!(bag[m.item] >= m.count)) {
+          notify(i18next.t("Недостаточно ингредиентов"), "error");
+          break;
+        }
+        bag[m.item] -= m.count;
+        bag.coin = (bag.coin || 0) + m.coins;
+        try {
+          writeLocal("tg.bag.v1", JSON.stringify(bag));
+          update({ bag });
+          notify("+" + m.coins + " " + i18next.t("Юань"), "coin");
+        } catch {
+          notify("Нет места для инвентаря", "error");
+        }
+        break;
+      }
+      case "nature": {
+        const beds = m.zones.filter(
+          (z) => z.kind === "pit" || z.kind === "lake",
+        );
+        installBeds(beds);
+        const previous = new Map(useNet.getState().zones.map((z) => [z.id, z]));
+        const zones = m.zones.map((z) => {
+          const signature = JSON.stringify(z),
+            old = previous.get(z.id);
+          return old?.signature === signature
+            ? old
+            : { ...z, signature, nodes: layout(z) };
+        });
+        update({ zones, clockOffset: m.now - Date.now() });
+        break;
+      }
+      case "loot": {
+        const bag = readLocal("tg.bag.v1", {});
+        for (const k of m.items) bag[k] = (bag[k] || 0) + 1;
+        update({ bag });
+        try {
+          writeLocal("tg.bag.v1", JSON.stringify(bag));
+        } catch {
+          notify("Нет места для инвентаря");
+          break;
+        }
+        notify(
+          m.items
+            .map(
+              (k) => "+1 " + i18next.t((resources[k] || gear[k.slice(5)])[0]),
+            )
+            .join(" · "),
+          m.items[0],
+        );
+        break;
+      }
       case "chunks": {
         const view = { cx: m.cx, cz: m.cz, radius: m.radius };
         update((s) => ({
@@ -237,6 +330,7 @@ export function connect(url, nick) {
         break;
       case "teams":
       case "arena":
+        update({ inventoryOpen: false, underground: false, harvestLabel: "" });
         if (
           m.type === "arena" &&
           !m.watch &&
@@ -280,6 +374,7 @@ export function connect(url, nick) {
           gate: null,
           players: [],
           ball: null,
+          effects: [],
           actions: {},
           equipped: {},
         });
@@ -301,8 +396,22 @@ export function connect(url, nick) {
         }));
         break;
       }
+      case "effect":
       case "shot":
-        update({ shot: { ...m, time: performance.now() } });
+        {
+          const time = performance.now();
+          update((s) => ({
+            effects: [
+              ...s.effects.filter((e) => time - e.time < 1400).slice(-47),
+              {
+                ...m,
+                kind: m.type === "shot" ? "shot" : m.kind,
+                time,
+                key: ++sequence,
+              },
+            ],
+          }));
+        }
         break;
       case "blocks":
         update((s) => ({
@@ -329,6 +438,8 @@ export function connect(url, nick) {
         }));
         break;
       case "players":
+        for (const p of m.players)
+          if (p.emote) p.emote.started = performance.now() - p.emote.elapsed;
         for (const p of m.players) if (p.weapon) requestAsset(p.weapon);
         update({
           players: m.players,
@@ -392,10 +503,10 @@ export function connect(url, nick) {
         break;
       case "error":
         upload = null;
-        notify(m.text);
+        notify(i18next.t(m.text), "error");
         break;
       case "message":
-        notify(m.text);
+        notify(m.text, m.icon || useNet.getState().arena?.mode || "info");
         break;
       case "file":
         update({ file: m });

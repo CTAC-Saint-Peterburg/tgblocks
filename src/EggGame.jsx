@@ -1,3 +1,6 @@
+import { useFrame } from "@react-three/fiber";
+import { arc } from "./animation";
+import { Action, Back, Panel, Mini } from "./Messages";
 import i18n from "i18next";
 import React from "react";
 
@@ -55,9 +58,21 @@ function Ring({ r, w, color, x = bowl, z = 0, y = 0.03 }) {
   );
 }
 function Egg({ egg, selected }) {
+  const ref = React.useRef(),
+    born = React.useRef(performance.now());
+  useFrame(({ clock }) => {
+    const t = (performance.now() - born.current) / 480;
+    ref.current.position.y =
+      0.56 +
+      0.57 * arc(t) +
+      (selected ? 0.12 + 0.11 * Math.sin(clock.elapsedTime * 7) : 0);
+    ref.current.rotation.z = selected
+      ? 0.18 * Math.sin(clock.elapsedTime * 5)
+      : 0;
+  });
   return (
     <group position={[egg.x, 0, egg.z]}>
-      <mesh scale={[0.43, 0.57, 0.43]} position-y={0.56}>
+      <mesh ref={ref} scale={[0.43, 0.57, 0.43]} position-y={0.56}>
         <icosahedronGeometry args={[1, 1]} />
         <meshStandardMaterial
           flatShading
@@ -233,7 +248,7 @@ export function EggUI({ input }) {
   return (
     <>
       {m && me && <Radar match={m} me={me} yaw={input.yaw} />}
-      <div className="score egg-hud">
+      <Panel icon="eggs" className=" egg-hud">
         <EggScore />
         {me && (
           <div style={{ color: eggColors[me.team] }}>
@@ -247,17 +262,16 @@ export function EggUI({ input }) {
                 : i18n.t("Ищите яйца")}
           </div>
         )}
-      </div>
-      <button className="back-hub" onClick={() => send("exit")}>
-        {i18n.t("В хаб")}
-      </button>
-      <button
+      </Panel>
+      <Back />
+      <Action
+        icon="eggs"
         className="grab-egg"
         disabled={m?.phase !== "run" || (!held && !target)}
         onClick={() => send("grab")}
       >
         {held ? i18n.t("Положить") : i18n.t("Взять")} · E
-      </button>
+      </Action>
     </>
   );
 }

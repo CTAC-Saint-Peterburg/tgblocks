@@ -1,0 +1,558 @@
+.mini {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: #ffcf79;
+  font: 800 21px/1 system-ui;
+}
+.mini canvas {
+  width: 100%;
+  height: 100%;
+  position: static;
+}
+.mini i {
+  width: 70%;
+  height: 70%;
+  border-radius: 4px;
+  box-shadow:
+    inset 3px 4px #fff5,
+    inset -3px -4px #0004;
+  transform: rotate(12deg);
+}
+.event-feed {
+  position: fixed;
+  left: 50%;
+  top: 20%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 90vw;
+  pointer-events: none;
+}
+.event-note,
+.hub-prompt,
+.game-screen .mode-panel,
+.cash {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #fff4ea;
+  background: linear-gradient(150deg, #35365def, #181b37f5);
+  border: 1px solid #b0bcff60;
+  box-shadow:
+    0 6px 16px #0e102c47,
+    inset 0 1px #eff4ff26;
+  border-radius: 16px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.event-note a,
+.event-note button {
+  pointer-events: auto;
+  color: #b9ffef;
+}
+.event-note:has([data-icon="error"]) {
+  border-color: #ff9097;
+}
+.game-screen .mode-panel {
+  font-size: clamp(11px, 1.45vw, 14px);
+  line-height: 1.4;
+  padding: 8px 14px;
+}
+.game-screen .mode-panel > .mini {
+  color: #8ffff0;
+  background: #141a36;
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+}
+.game-screen .back-hub {
+  gap: 4px;
+}
+.game-screen .belt button,
+.game-screen .fire button,
+.game-screen .grab-egg,
+.game-screen .race-grab,
+.game-screen .duck-button {
+  background: linear-gradient(135deg, #3b416ada, #181a39ef);
+  border: 1px solid #c8d1ff80;
+  box-shadow:
+    inset 0 1px #fff3,
+    0 5px 15px #10163344;
+}
+.game-screen .belt button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.game-screen .belt .mini {
+  width: 30px;
+  height: 30px;
+}
+.game-screen .belt button[aria-pressed="true"] {
+  border-color: #ddbbff;
+  background: #65499e;
+}
+.game-screen .fire button:first-child {
+  background: linear-gradient(#bc5268, #813b57);
+}
+.game-screen .cash {
+  position: absolute;
+  left: var(--side);
+  top: calc(var(--top) + var(--camera) + 6px);
+  color: #ffd988;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 9px 2px 30px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-shadow:
+    0 1px 5px #100f28,
+    0 1px 2px black;
+  min-height: 26px;
+}
+.coin-space {
+  width: 26px;
+  height: 26px;
+  position: absolute;
+  left: 1px;
+}
+.game-screen .hub-prompt {
+  position: absolute;
+  bottom: calc(var(--bottom) + 93px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 8;
+  border-color: #ffc469;
+}
+.exchange,
+.poker-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.exchange {
+  background: #0e102abf;
+  backdrop-filter: blur(6px);
+  overflow: auto;
+  touch-action: pan-y;
+}
+.exchange section {
+  width: min(720px, 96%);
+  margin: auto;
+  background: linear-gradient(150deg, #313255, #15172e);
+  border: 1px solid #878cb4;
+  border-radius: 22px;
+  padding: clamp(10px, 2vw, 24px);
+  box-sizing: border-box;
+}
+.exchange header,
+.trade-total,
+.exchange button,
+.hand > div,
+.poker-ui header,
+.poker-ui button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exchange h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+}
+.exchange main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3%;
+  margin: 12px 0;
+  position: static;
+  height: auto;
+}
+.exchange h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+  color: #d4cbff;
+}
+.exchange button,
+.poker-ui button,
+.opponents > div,
+.poker-ui header,
+.hand > div,
+.hand > strong {
+  color: white;
+  border: 1px solid #929ace66;
+  border-radius: 12px;
+  background: #1a1d3be8;
+  min-height: 42px;
+  padding: 7px 12px;
+  font-weight: 650;
+}
+.exchange button:disabled,
+.poker-ui button:disabled {
+  opacity: 0.52;
+}
+.exchange main button {
+  margin: 4px 0;
+  width: 100%;
+  font-size: clamp(11px, 1.8vw, 15px);
+}
+.exchange main button span:nth-child(2) {
+  flex: 1;
+  text-align: left;
+}
+.exchange main button b {
+  color: #ffd589;
+}
+.exchange main button[aria-pressed="true"],
+.opponents .turn {
+  background: #52467c;
+  border-color: #ceb1ff;
+}
+.exchange .confirm,
+.hand .confirm {
+  background: #88edce;
+  color: #152539;
+}
+.trade-total .confirm {
+  margin-left: auto;
+}
+.poker-ui {
+  display: block;
+  background: linear-gradient(
+    #11163095,
+    transparent 34%,
+    transparent 60%,
+    #121229aa
+  );
+  font-size: clamp(12px, 1.65vw, 16px);
+}
+.poker-ui header {
+  justify-content: space-between;
+  margin: 10px auto 0;
+  width: min(94%, 650px);
+  box-sizing: border-box;
+}
+.poker-ui header b {
+  color: #ffd57b;
+}
+.opponents {
+  display: flex;
+  justify-content: space-around;
+  max-width: 840px;
+  margin: 8px auto;
+  gap: 3px;
+}
+.opponents > div {
+  display: grid;
+  justify-items: center;
+  max-width: 30%;
+  min-width: 20%;
+  padding: 5px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.opponents strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.opponents small {
+  color: #a6f2de;
+}
+.community,
+.hand {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  top: 49%;
+}
+.hand {
+  top: auto;
+  bottom: 3%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.hand > div,
+.hand > strong {
+  padding: 5px 10px;
+  min-height: 0;
+}
+.cards {
+  display: inline-flex;
+  gap: 4px;
+}
+.cards b {
+  background: #fffcf4;
+  box-shadow:
+    0 3px #bab3ba,
+    0 6px 8px #19172955;
+  color: #191831;
+  border-radius: 8px;
+  width: clamp(38px, 7dvh, 68px);
+  aspect-ratio: 0.72;
+  font: bold clamp(18px, 3.8dvh, 34px) / 1 system-ui;
+  display: grid;
+  place-items: center;
+}
+.cards i {
+  font-style: normal;
+}
+.cards .red-card {
+  color: #c32752;
+}
+.opponents .cards b {
+  width: 25px;
+  font-size: 13px;
+  border-radius: 4px;
+}
+@media (max-width: 600px) {
+  .exchange main {
+    gap: 5px;
+  }
+  .exchange button {
+    padding: 4px;
+    gap: 2px;
+  }
+  .exchange .mini {
+    width: 19px;
+    height: 19px;
+  }
+  .trade-total {
+    gap: 4px;
+  }
+  .trade-total button {
+    min-width: 28px;
+    justify-content: center;
+  }
+  .game-screen .mode-panel {
+    padding: 5px;
+    gap: 3px;
+  }
+  .game-screen .mode-panel > .mini {
+    width: 22px;
+    height: 22px;
+    font-size: 16px;
+  }
+  .game-screen .back-hub .mini {
+    display: none;
+  }
+  .event-feed {
+    width: 90vw;
+  }
+  .game-screen .belt .mini {
+    width: 21px;
+    height: 21px;
+  }
+}
+@media (max-height: 520px) {
+  .poker-ui header {
+    margin: 1px auto;
+    padding: 2px;
+  }
+  .poker-ui button {
+    min-height: 34px;
+    padding: 4px 9px;
+  }
+  .opponents {
+    margin: 2px auto;
+  }
+  .opponents > div {
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+    align-items: center;
+    padding: 1px;
+    min-height: 32px;
+  }
+  .hand {
+    display: flex;
+    bottom: 5px;
+  }
+  .hand > div {
+    padding: 4px;
+  }
+  .hand .event-note {
+    white-space: normal;
+    font-size: 11px;
+  }
+  .cards b {
+    width: 32px;
+  }
+  .game-screen .hub-prompt {
+    bottom: 75px;
+  }
+}
+.chat-log .event-note {
+  margin-top: 5px;
+  font-weight: 400;
+  text-align: left;
+}
+.exchange header,
+.poker-ui header {
+  height: auto;
+  position: static;
+  display: flex;
+}
+.exchange header {
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.game-screen .hand .event-note {
+  white-space: normal;
+  max-width: 85vw;
+}
+.game-screen .mini canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.game-screen .mode-panel > .mini {
+  padding: 3px;
+  box-sizing: border-box;
+}
+@media (max-height: 520px) {
+  .exchange {
+    align-items: flex-start;
+  }
+  .exchange main button {
+    min-height: 33px;
+    padding: 3px;
+  }
+  .exchange main {
+    margin: 5px 0;
+  }
+}
+.game-screen .climb svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+.game-screen .teams button,
+.game-screen .fire button,
+.game-screen .grab-egg,
+.game-screen .race-grab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.game-screen .resource-hint {
+  pointer-events: none;
+}
+@media (max-width: 500px) {
+  .game-screen .teams button {
+    padding: 5px 7px;
+  }
+  .game-screen .teams button .mini {
+    width: 16px;
+    height: 16px;
+  }
+}
+.game-screen .grab-egg,
+.game-screen .race-grab {
+  color: #fff6d8;
+}
+@media (max-width: 600px) and (min-height: 521px) {
+  .game-screen .fire {
+    bottom: 181px;
+  }
+}
+.poker-ui {
+  pointer-events: none;
+}
+.poker-ui button {
+  pointer-events: auto;
+}
+.poker-ui .hand {
+  display: flex;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 98%;
+  justify-content: center;
+  bottom: 1.5%;
+}
+.poker-ui .hand > div,
+.poker-ui .hand > strong {
+  font-size: clamp(11px, 1.6vw, 15px);
+}
+@media (max-width: 600px) {
+  .poker-ui .hand > div:last-child {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+}
+.respawning {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(transparent 35%, #5715319c);
+  z-index: 7;
+  color: white;
+}
+.respawning div {
+  border: 1px solid #fc9bb878;
+  border-radius: 20px;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 12px 24px;
+  background: #1a1c39df;
+  transform: translateY(-20vh);
+}
+.respawning strong {
+  color: #ffd58b;
+  font-size: 34px;
+}
+.respawning progress {
+  height: 6px;
+  accent-color: #ffc356;
+}
+.game-screen:has(.respawning)
+  :is(.jump-button, .move-stick, .look-stick, .crosshair) {
+  visibility: hidden;
+}
+#root:has(.respawning) .event-feed {
+  top: auto;
+  bottom: 3%;
+  gap: 3px;
+}
+#root:has(.respawning) .event-note {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+#root:has(.respawning) .event-note:not(:last-child) {
+  display: none;
+}
+.respawning div {
+  transform: translateY(-27vh);
+}
+@media (max-height: 500px) {
+  .respawning div {
+    display: flex;
+    padding: 5px 12px;
+    transform: translateY(-33vh);
+  }
+  .respawning progress {
+    width: 65px;
+  }
+}

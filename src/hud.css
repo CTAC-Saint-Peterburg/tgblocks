@@ -428,3 +428,73 @@
     --dial: 76px;
   }
 }
+.emote-tray {
+  --tile: clamp(72px, 10.8dvh, 106px);
+  position: absolute;
+  z-index: 7;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+.emote-tray button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: var(--tile);
+  height: var(--tile);
+  padding: 0;
+  background: linear-gradient(
+    180deg,
+    #7662b024,
+    transparent 52%,
+    #151532eb 79%
+  );
+  border: 1.5px solid #c6b7ffac;
+  border-radius: 16px;
+  box-shadow:
+    0 6px 16px #0e0e302b,
+    inset 0 1px #ffffff38,
+    inset 0 0 18px #aa9dff44;
+  overflow: hidden;
+}
+.emote-tray button:hover,
+.emote-tray button:focus-visible {
+  border-color: #9bffeb;
+  box-shadow:
+    0 0 18px #95ffe96b,
+    inset 0 0 16px #8affe45c;
+}
+.emote-tray span {
+  display: grid;
+  place-items: center;
+  height: 29%;
+  font-weight: 650;
+  font-size: clamp(10px, 1.43dvh, 13px);
+  line-height: 1.03;
+  color: white;
+  text-shadow: 0 1px 3px #10102e;
+  padding: 0 2px;
+}
+.game-screen:has(.score) .emote-tray {
+  top: 94px;
+}
+@media (max-width: 1100px) {
+  .emote-tray {
+    top: 85px;
+    --tile: min(21.5vw, 90px);
+  }
+}
+@media (max-height: 500px) {
+  .emote-tray {
+    --tile: min(18dvh, 76px);
+    top: 10px;
+  }
+  .game-screen:has(.score) .emote-tray {
+    top: 72px;
+  }
+  .emote-tray span {
+    font-size: 9px;
+  }
+}

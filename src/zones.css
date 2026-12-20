@@ -1,0 +1,31 @@
+.admin .zone-panel {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: #1e2133;
+  border: 1px solid #625889;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.zone-panel select,
+.zone-panel input {
+  width: 100%;
+  min-width: 0;
+  background: #292b41;
+  border: 1px solid #51556b;
+  color: white;
+  border-radius: 7px;
+  padding: 8px;
+}
+.zone-panel small {
+  color: #8debd5;
+}
+.zone-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.admin .zone-panel button {
+  font-size: 12px;
+  padding: 8px;
+}

@@ -1,3 +1,4 @@
+import { Action, Back, Panel, Mini } from "./Messages";
 import i18n from "i18next";
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -283,16 +284,14 @@ export function RaceUI({ input }) {
   };
   return (
     <>
-      <div className="score race-score">
+      <Panel icon="race" className=" race-score">
         <RaceStatus />
-      </div>
-      <button className="back-hub" onClick={() => send("exit")}>
-        {i18n.t("В хаб")}
-      </button>
+      </Panel>
+      <Back />
       {canGrab && (
-        <button className="race-grab" onClick={grab}>
-          {i18n.t("♛ Схватить")}
-        </button>
+        <Action icon="race" className="race-grab" onClick={grab}>
+          {i18n.t("Схватить")}
+        </Action>
       )}
     </>
   );

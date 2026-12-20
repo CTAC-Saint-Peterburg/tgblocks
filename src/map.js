@@ -1,9 +1,9 @@
 export const plots = [
-  { id: "01", x: 0, z: -28 },
-  { id: "02", x: -18, z: -28 },
-  { id: "03", x: 18, z: -28 },
+  { id: "01", x: 0, z: -43 },
+  { id: "02", x: -18, z: -43 },
+  { id: "03", x: 18, z: -43 },
 ];
-export const hub = 18;
+export const hub = 36;
 export const plateHeight = 0.16;
 export const signPoint = (p) => [p.x, 1.58, p.z + 5.52];
 const step = 1;
@@ -64,7 +64,29 @@ export const craters = [
   [-15, 22, 3],
   [1, -35, 7],
 ];
+let beds = [];
+export function installBeds(zones) {
+  beds = zones.filter((z) => z.kind === "pit" || z.kind === "lake");
+}
+export function pitAt(x, z) {
+  return beds.find(
+    (b) =>
+      b.kind === "pit" &&
+      Math.hypot(Math.floor(x) + 0.5 - b.x, Math.floor(z) + 0.5 - b.z) <=
+        b.radius,
+  );
+}
 export function elevation(x, z) {
+  for (const b of beds) {
+    const edge = Math.hypot(x - b.x, z - b.z) - b.radius;
+    if (edge > 4) continue;
+    const level = b.base - (b.kind === "lake" ? 0.27 : 0);
+    if (edge <= 1) return level;
+    return level + ((rawElevation(x, z) - level) * (edge - 1)) / 3;
+  }
+  return rawElevation(x, z);
+}
+export function rawElevation(x, z) {
   if (Math.hypot(x, z) < hub + 1) return 0;
   if (plots.some((p) => Math.abs(p.x - x) < 6.8 && Math.abs(p.z - z) < 6.8))
     return 0;
@@ -88,6 +110,12 @@ export function elevation(x, z) {
 }
 // Sample the same triangle that the terrain mesh renders under the player's feet.
 export function groundHeight(x, z) {
+  const pit = pitAt(x, z);
+  if (pit)
+    return (
+      pit.base -
+      (pit.holes[Math.floor(x) - pit.x + ":" + (Math.floor(z) - pit.z)] || 0)
+    );
   if (Math.hypot(x, z) <= hub) return 0.12;
   if (plots.some((p) => Math.abs(p.x - x) <= 5 && Math.abs(p.z - z) <= 5))
     return plateHeight;

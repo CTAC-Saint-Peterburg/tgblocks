@@ -131,6 +131,7 @@ export function createFootball(peers, send) {
         if (Math.abs(ball.z) < 3.15 && ball.y < 3.6) {
           const team = side > 0 ? "blue" : "red";
           score[team]++;
+          emit({ type: "effect", kind: "goal", side, team });
           emit({
             type: "message",
             text:

@@ -1,3 +1,4 @@
+import { Action, Back, Panel, Mini } from "./Messages";
 import i18n from "i18next";
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -212,14 +213,13 @@ export function JumpUI({ input }) {
   return (
     <>
       <JumpRadar input={input} />
-      <div className="score jump-score">
+      <Panel icon="jump" className=" jump-score">
         <JumpStatus />
-      </div>
-      <button className="back-hub" onClick={() => send("exit")}>
-        {i18n.t("В хаб")}
-      </button>
+      </Panel>
+      <Back />
       {!dead && (
-        <button
+        <Action
+          icon="duck"
           className="duck-button"
           aria-label={i18n.t("Присесть")}
           onPointerDown={(e) => {
@@ -231,8 +231,8 @@ export function JumpUI({ input }) {
           onPointerUp={release}
           onLostPointerCapture={release}
         >
-          ↓<small>{i18n.t("Присесть")}</small>
-        </button>
+          <small>{i18n.t("Присесть")}</small>
+        </Action>
       )}
     </>
   );

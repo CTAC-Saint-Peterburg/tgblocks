@@ -1,3 +1,10 @@
+import { Fall } from "./Effects";
+import { ease, respawnMs } from "./animation";
+import { Action } from "./Messages";
+import { Social, interact, closeSocial } from "./Social";
+import { hall, nearby, seatAt, tables, walkable } from "./hub";
+import { notify } from "./network";
+import { emotes } from "./emotes";
 import { useTranslation } from "react-i18next";
 import Race from "./Race.jsx";
 import JumpClub from "./JumpClub";
@@ -26,7 +33,11 @@ import { useBuilding } from "./store";
 import { standardSkin } from "./skin";
 import { useZoom } from "./useZoom";
 import "./game.css";
-import { LoadingBar, Shared, Inventory } from "./Online";
+import { LoadingBar, Shared } from "./Online";
+import { FieldHand } from "./Nature";
+import { Inventory, selectSlot, activateSlot, FieldStatus } from "./Inventory";
+import { targetAt, deposit, resources, kinds } from "./resources";
+import { pitAt } from "./map";
 import { send, useNet, leave, requestAsset, finishFrame } from "./network";
 import { Battle, Held, FightUI } from "./Battle";
 import { tools, canStand, floorAt } from "./arena";
@@ -34,7 +45,7 @@ import { limit, nearGate } from "./map";
 import { Raycaster } from "three";
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-function World({ model, input, onFocus, session, first, tool }) {
+function World({ model, showEmotes, input, onFocus, session, first, tool }) {
   const football = useNet((s) => s.arena?.mode === "football"),
     eggMode = useNet((s) => s.arena?.mode === "eggs"),
     racing = useNet((s) => s.arena?.mode === "race"),
@@ -54,18 +65,62 @@ function World({ model, input, onFocus, session, first, tool }) {
       s.arena?.mode === "jump" && s.players.find((p) => p.id === s.id)?.crouch,
   );
   useFrame(finishFrame);
-  const fps = !eggMode && !fragile && (first || combat);
+  const wear = useNet((s) => s.profile.wear);
+  const hand = useNet((s) => s.players.find((p) => p.id === s.id)?.hand);
+  const swingAt = useNet((s) => s.players.find((p) => p.id === s.id)?.swing);
+  const seated = useNet((s) => !!s.poker);
+  const dead = useNet(
+    (s) =>
+      s.arena?.mode === "battle" && s.players.find((q) => q.id === s.id)?.dead,
+  );
+  const { camera, gl } = useThree();
+  const aspect = useThree((s) => s.size.width / s.size.height);
+  const glance = useRef({ x: 0, y: 0 });
+  useLayoutEffect(() => {
+    glance.current = { x: 0, y: 0 };
+    if (!seated) return;
+    const old = camera.fov;
+    camera.fov = Math.max(
+      52,
+      Math.min(78, (Math.atan(0.33 / aspect) * 360) / Math.PI),
+    );
+    camera.updateProjectionMatrix();
+    return () => {
+      camera.fov = old;
+      camera.updateProjectionMatrix();
+    };
+  }, [seated, camera, aspect]);
+  const underground = useNet((s) => s.underground);
+  const fps =
+    !eggMode && !fragile && (first || combat || (underground && !football));
   const actor = useRef(),
     shadow = useRef(),
     legs = useRef({}),
     phase = useRef(0),
-    velocity = useRef(0),
-    { camera, gl } = useThree();
+    velocity = useRef(0);
+  const emote = useNet((s) => s.players.find((p) => p.id === s.id)?.emote);
   const scene = useThree((s) => s.scene),
     lastSent = useRef(0);
   useEffect(() => {
+    const el = gl.domElement;
+    let tap = null;
+    function down(e) {
+      tap =
+        e.isPrimary && e.button === 0 && input.canEmote
+          ? { x: e.clientX, y: e.clientY }
+          : null;
+    }
+    function cancel() {
+      tap = null;
+    }
+    function dragged(e) {
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 7) cancel();
+    }
     function retry(e) {
-      if (e.button !== 0) return;
+      dragged(e);
+      const candidate = tap;
+      cancel();
+      if (e.button !== 0 || useNet.getState().poker) return;
       if (
         useNet.getState().arena?.mode === "battle" &&
         e.pointerType === "mouse"
@@ -73,6 +128,22 @@ function World({ model, input, onFocus, session, first, tool }) {
         input.press = true;
         return;
       }
+      if (candidate && input.canEmote && actor.current.visible) {
+        const r = el.getBoundingClientRect(),
+          pick = new Raycaster();
+        pick.setFromCamera(
+          {
+            x: (2 * (e.clientX - r.left)) / r.width - 1,
+            y: 1 - (2 * (e.clientY - r.top)) / r.height,
+          },
+          camera,
+        );
+        if (pick.intersectObject(actor.current, true).length) {
+          showEmotes((open) => !open);
+          return;
+        }
+      }
+      showEmotes(false);
       const ray = new Raycaster(
         camera.position,
         camera.getWorldDirection(new Vector3()),
@@ -86,9 +157,19 @@ function World({ model, input, onFocus, session, first, tool }) {
       const hit = ray.intersectObjects(targets, false)[0];
       if (hit) requestAsset(hit.object.userData.asset, true);
     }
-    gl.domElement.addEventListener("click", retry);
-    return () => gl.domElement.removeEventListener("click", retry);
-  }, [scene, gl, camera, input]);
+    const events = {
+      pointerdown: down,
+      pointermove: dragged,
+      pointercancel: cancel,
+      click: retry,
+    };
+    for (const [name, fn] of Object.entries(events))
+      el.addEventListener(name, fn);
+    return () => {
+      for (const [name, fn] of Object.entries(events))
+        el.removeEventListener(name, fn);
+    };
+  }, [scene, gl, camera, input, showEmotes]);
   const target = useMemo(() => new Vector3(), []);
   const scale = useCallback(
     (f) => {
@@ -109,7 +190,7 @@ function World({ model, input, onFocus, session, first, tool }) {
     let last = null;
     const down = (e) => {
       if (
-        (fps || e.pointerType === "mouse") &&
+        (seated || fps || e.pointerType === "mouse") &&
         (e.isPrimary || e.pointerType === "touch") &&
         e.button === 0
       ) {
@@ -119,6 +200,13 @@ function World({ model, input, onFocus, session, first, tool }) {
     };
     const move = (e) => {
       if (last && last[2] === e.pointerId) {
+        if (seated) {
+          const a = glance.current;
+          a.x = clamp(a.x - (e.clientX - last[0]) * 0.005, -1.7, 1.7);
+          a.y = clamp(a.y + (e.clientY - last[1]) * 0.004, -0.82, 0.78);
+          last = [e.clientX, e.clientY, e.pointerId];
+          return;
+        }
         input.yaw -= (e.clientX - last[0]) * 0.005;
         input.pitch = clamp(
           input.pitch + (e.clientY - last[1]) * 0.005,
@@ -143,12 +231,40 @@ function World({ model, input, onFocus, session, first, tool }) {
     return () => {
       for (const [k, f] of Object.entries(events)) el.removeEventListener(k, f);
     };
-  }, [gl, input, fps]);
+  }, [gl, input, fps, seated]);
   useFrame((_, delta) => {
     const dt = Math.min(0.05, delta),
       p = actor.current.position,
       k = input.keys;
     const state = useNet.getState();
+    if (state.poker) {
+      const { index, seat } = state.poker,
+        c = state.world.hall || hall,
+        loc = seatAt(c, index, seat);
+      actor.current.visible = false;
+      shadow.current.visible = false;
+      camera.position.set(loc.x, 1.98, loc.z);
+      if (state.centerLook) {
+        glance.current = { x: 0, y: 0 };
+        useNet.setState({ centerLook: false });
+      }
+      camera.rotation.set(
+        -0.36 - glance.current.y,
+        (seat * Math.PI) / 2 + glance.current.x,
+        0,
+        "YXZ",
+      );
+    }
+    if (
+      (state.poker || state.tradeOpen || state.inventoryOpen) &&
+      !state.arena &&
+      !state.gate
+    ) {
+      k.clear();
+      input.jump = false;
+      input.move.x = input.move.y = input.look.x = input.look.y = 0;
+      return;
+    }
     // Do not consume a destination in the previous scene during a React transition.
     if (
       racing !== (state.arena?.mode === "race") ||
@@ -186,8 +302,41 @@ function World({ model, input, onFocus, session, first, tool }) {
       useNet.setState({ teleport: null });
     }
     const self = state.players.find((q) => q.id === state.id);
+    const idle =
+      !fps &&
+      !gate &&
+      self &&
+      !self.dead &&
+      !input.jump &&
+      !input.duck &&
+      !crouch &&
+      (fragile || eggMode ? !self.vy : velocity.current === 0);
+    if (!idle && input.canEmote) {
+      input.canEmote = false;
+      showEmotes(false);
+    }
+    if (combat && self?.dead) {
+      const elapsed = respawnMs - (self.dead - Date.now() - state.clockOffset),
+        f = ease(elapsed / 580);
+      actor.current.visible = true;
+      actor.current.rotation.y = input.yaw + Math.PI;
+      legs.current.leftLeg.rotation.x = legs.current.rightLeg.rotation.x = 0;
+      input.fire = input.press = input.jump = false;
+      camera.position.set(
+        p.x + (Math.sin(input.yaw) * 2.5 + Math.cos(input.yaw) * 1.8) * f,
+        p.y + 1.65 + f * 2.65,
+        p.z + (Math.cos(input.yaw) * 2.5 - Math.sin(input.yaw) * 1.8) * f,
+      );
+      camera.lookAt(
+        p.x + Math.sin(input.yaw) * 0.83,
+        p.y + 0.36,
+        p.z + Math.cos(input.yaw) * 0.83,
+      );
+      return;
+    }
     if (gate || (!fragile && self?.dead)) return;
     actor.current.visible = !fps;
+    shadow.current.visible = true;
     shadow.current.visible = !fragile;
 
     const floorFor = (x, z) =>
@@ -208,6 +357,12 @@ function World({ model, input, onFocus, session, first, tool }) {
       Number(k.has("KeyW") || k.has("ArrowUp"));
     const speed = Math.hypot(x, z),
       norm = Math.max(speed, 1);
+    if (!idle || speed > 0.04) {
+      input.stoppedAt = performance.now();
+      if (input.canEmote) showEmotes(false);
+      input.canEmote = false;
+    } else if (performance.now() - input.stoppedAt >= 150)
+      input.canEmote = true;
     x /= norm;
     z /= norm;
     const dx = x * Math.cos(yaw) + z * Math.sin(yaw),
@@ -274,11 +429,20 @@ function World({ model, input, onFocus, session, first, tool }) {
         nz = football
           ? clamp(p.z + dz * dt * 4.8, -9.8, 9.8)
           : clamp(p.z + dz * dt * 4.8, -limit, limit);
-      if (!combat || canStand(state.arena.edits, nx, p.y, p.z)) p.x = nx;
-      if (!combat || canStand(state.arena.edits, p.x, p.y, nz)) p.z = nz;
+      const clear = (a, b) =>
+        combat
+          ? canStand(state.arena.edits, a, p.y, b)
+          : football ||
+            (walkable(a, b, state.world.hall) &&
+              (!pitAt(p.x, p.z) || floorFor(a, b) <= p.y + 0.55));
+      if (clear(nx, p.z)) p.x = nx;
+      if (clear(p.x, nz)) p.z = nz;
       actor.current.rotation.y = Math.atan2(dx, dz);
       phase.current += dt * 9 * Math.min(1, speed);
     }
+    const pit = !football && !combat && pitAt(p.x, p.z);
+    if (!!(pit && p.y < pit.base - 0.55) !== !!state.underground)
+      useNet.setState({ underground: !!(pit && p.y < pit.base - 0.55) });
     if (input.jump && grounded) velocity.current = combat ? 6.1 : 5.1;
     input.jump = false;
     velocity.current -= 13 * dt;
@@ -291,6 +455,8 @@ function World({ model, input, onFocus, session, first, tool }) {
       velocity.current = 0;
     p.y = Math.max(floor, p.y + velocity.current * dt);
     if (p.y === floor) velocity.current = 0;
+    if (hand && !combat && !football && speed <= 0.04)
+      actor.current.rotation.y = yaw + Math.PI;
     if (performance.now() - lastSent.current > 65) {
       send("move", {
         x: p.x,
@@ -306,6 +472,8 @@ function World({ model, input, onFocus, session, first, tool }) {
       send("enter");
     }
     session.position = p.toArray(session.position);
+    const hubTarget = football || combat ? null : nearby(p, state.world.hall);
+    if (hubTarget !== state.hubTarget) useNet.setState({ hubTarget });
     const swing =
       p.y > floor + 0.02 || speed < 0.04
         ? 0
@@ -341,6 +509,38 @@ function World({ model, input, onFocus, session, first, tool }) {
     }
     aim.origin.copy(camera.position);
     camera.getWorldDirection(aim.direction);
+    if (!combat && !football) {
+      const now = Date.now() + state.clockOffset;
+      input.ray = {
+        origin: aim.origin.toArray(),
+        dir: aim.direction.toArray(),
+      };
+      const hit = targetAt(
+        state.zones,
+        input.ray.origin,
+        input.ray.dir,
+        p,
+        now,
+      );
+      let label = "";
+      if (hit) {
+        const { zone, node } = hit;
+        label =
+          zone.kind === "lake"
+            ? kinds.lake
+            : zone.kind === "mouse"
+              ? "Песчаная мышь"
+              : resources[
+                  zone.kind === "pit"
+                    ? deposit(zone, node.key, node.depth)
+                    : node.loot
+                ]?.[0];
+        if (zone.kind === "tree" && now - zone.born < 9000)
+          label = "Плод ещё созревает";
+      }
+      if (label !== state.harvestLabel)
+        useNet.setState({ harvestLabel: label });
+    }
     let near = null,
       aimed = false;
     for (const plot of plots) {
@@ -388,10 +588,13 @@ function World({ model, input, onFocus, session, first, tool }) {
       ) : combat ? (
         <>
           <Battle />
-          <Held tool={tool} />
+          {!dead && <Held tool={tool} />}
         </>
       ) : (
         <LunarWorld />
+      )}
+      {fps && !seated && !combat && !football && hand && (
+        <FieldHand first player={{ hand, swing: swingAt }} />
       )}
       <Shared session={session} />
       <mesh ref={shadow} rotation-x={-Math.PI / 2}>
@@ -404,7 +607,18 @@ function World({ model, input, onFocus, session, first, tool }) {
         />
       </mesh>
       <group ref={actor} visible={!fps} name="player">
-        <Avatar model={model} legs={legs} crouch={crouch} />
+        {hand && !football && !combat && !fragile && !eggMode && (
+          <FieldHand player={{ hand, swing: swingAt }} />
+        )}
+        <Fall until={dead}>
+          <Avatar
+            model={model}
+            wear={wear}
+            legs={legs}
+            crouch={crouch}
+            emote={emote}
+          />
+        </Fall>
         {eggMode && <EggCarrier id={id} team={team} />}
       </group>
     </>
@@ -468,8 +682,14 @@ function Stick({ label, value }) {
 }
 export default function Game({ model, custom, skin, onSkin, session }) {
   const { t } = useTranslation();
-  const [{ near, aimed }, setFocus] = useState({ near: null, aimed: false }),
-    [error, setError] = useState("");
+  const [{ near, aimed }, setFocus] = useState({ near: null, aimed: false });
+  const seated = useNet((s) => !!s.poker);
+  const downed = useNet(
+    (s) =>
+      s.arena?.mode === "battle" &&
+      !!s.players.find((p) => p.id === s.id)?.dead,
+  );
+  const [openEmotes, showEmotes] = useState(false);
   const [first, setFirst] = useState(false),
     [tool, select] = useState("pulse"),
     football = useNet((s) => s.arena?.mode === "football"),
@@ -493,6 +713,7 @@ export default function Game({ model, custom, skin, onSkin, session }) {
   }, [custom, skin, model]);
   const input = useMemo(
     () => ({
+      stoppedAt: 0,
       move: { x: 0, y: 0 },
       look: { x: 0, y: 0 },
       keys: new Set(),
@@ -503,6 +724,10 @@ export default function Game({ model, custom, skin, onSkin, session }) {
     }),
     [session],
   );
+  const act = useCallback(() => {
+    if (interact() || activateSlot(session)) return;
+    if (input.ray) send("harvest", input.ray);
+  }, [input, session]);
   const claim = useCallback(() => {
     if (
       !input.near ||
@@ -512,13 +737,30 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       return;
     try {
       send("house", { plot: input.near, cells: building.cells });
-      setError("");
     } catch {
-      setError("Не удалось сохранить участок в браузере");
+      notify("Не удалось сохранить участок в браузере", "error");
     }
   }, [building, input, activePlot]);
   useEffect(() => {
     const down = (e) => {
+      const state = useNet.getState();
+      if (state.tradeOpen || state.poker) {
+        if (e.code === "Escape") closeSocial();
+        return;
+      }
+      if (!state.arena && !state.gate && e.code === "KeyI" && !e.repeat) {
+        useNet.setState({ inventoryOpen: !state.inventoryOpen });
+        return;
+      }
+      if (state.inventoryOpen) return;
+      if (!state.arena && !state.gate && !e.repeat) {
+        if (/^Digit[1-4]$/.test(e.code)) selectSlot(Number(e.key) - 1);
+        if (e.code === "KeyF") {
+          act();
+          return;
+        }
+      }
+      if (e.code === "Escape") showEmotes(false);
       if (e.target.closest?.("select, input") && e.code.startsWith("Arrow"))
         return;
       if (
@@ -535,7 +777,9 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       )
         e.preventDefault();
       if (e.code === "KeyE" && !e.repeat)
-        eggMode || racing ? send("grab") : claim();
+        eggMode || racing
+          ? send("grab")
+          : !state.arena && !interact() && claim();
       if (e.code === "KeyV" && !e.repeat && !combat && !fragile && !eggMode)
         setFirst((f) => !f);
       if (combat) {
@@ -571,7 +815,7 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [input, claim, combat, tool, eggMode, jumping, racing, fragile]);
+  }, [input, claim, combat, tool, eggMode, jumping, racing, fragile, act]);
   const activeModel = custom && skin === "custom" ? model : standardSkin;
   const hub = !eggMode && !fragile && !football && !combat;
   const canSwitch = hub || football;
@@ -584,6 +828,7 @@ export default function Game({ model, custom, skin, onSkin, session }) {
         dpr={[1, 1.5]}
       >
         <World
+          showEmotes={showEmotes}
           first={first}
           tool={tool}
           model={activeModel}
@@ -591,148 +836,151 @@ export default function Game({ model, custom, skin, onSkin, session }) {
           onFocus={setFocus}
           session={session}
         />
-        <GameHud
-          model={activeModel}
-          input={input}
-          first={first}
-          canSwitch={canSwitch}
-          hub={hub}
-        />
-      </Canvas>
-      <LoadingBar />
-      <FightUI input={input} tool={tool} select={select} />
-      {canSwitch && (
-        <button
-          className="face"
-          aria-label={viewLabel}
-          title={viewLabel + " · V"}
-          aria-pressed={first}
-          onClick={(e) => {
-            setFirst((v) => !v);
-            if (e.detail) e.currentTarget.blur();
-          }}
-        />
-      )}
-      {hub && <Inventory session={session} />}
-      <div className={hub ? "game-skin" : "game-skin arena-exit"}>
-        {hub && custom && (
-          <select
-            id="skin"
-            aria-label={t("Персонаж")}
-            value={skin}
-            onChange={(e) => onSkin(e.target.value)}
-          >
-            <option value="standard">{t("Стандартный скин")}</option>
-            <option value="custom">{t("Моя модель")}</option>
-          </select>
+        {!seated && !downed && (
+          <GameHud
+            openEmotes={openEmotes}
+            model={activeModel}
+            input={input}
+            first={first}
+            canSwitch={canSwitch}
+            hub={hub}
+          />
         )}
-        <button
-          className="exit-game"
-          onClick={leave}
-          aria-label={t("Выйти")}
-          title={t("Выйти")}
-        >
-          <svg
-            width="23"
-            height="23"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-            strokeLinecap="round"
+      </Canvas>
+      {hub && <Social />}
+      {!seated && (
+        <>
+          {openEmotes && (
+            <div className="emote-tray" role="group" aria-label={t("Эмоции")}>
+              {Object.entries(emotes).map(([name, clip]) => (
+                <button
+                  key={name}
+                  data-emote={name}
+                  onClick={() => {
+                    if (input.canEmote) send("emote", { name });
+                    showEmotes(false);
+                  }}
+                >
+                  <span>{t(clip.label)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <LoadingBar />
+          <FightUI input={input} tool={tool} select={select} />
+          {canSwitch && (
+            <button
+              className="face"
+              aria-label={viewLabel}
+              title={viewLabel + " · V"}
+              aria-pressed={first}
+              onClick={(e) => {
+                setFirst((v) => !v);
+                if (e.detail) e.currentTarget.blur();
+              }}
+            />
+          )}
+          {hub && (
+            <>
+              <Inventory session={session} model={activeModel} />
+              <FieldStatus session={session} />
+            </>
+          )}
+          <div className={hub ? "game-skin" : "game-skin arena-exit"}>
+            {hub && custom && (
+              <select
+                id="skin"
+                aria-label={t("Персонаж")}
+                value={skin}
+                onChange={(e) => onSkin(e.target.value)}
+              >
+                <option value="standard">{t("Стандартный скин")}</option>
+                <option value="custom">{t("Моя модель")}</option>
+              </select>
+            )}
+            <button
+              className="exit-game"
+              onClick={leave}
+              aria-label={t("Выйти")}
+              title={t("Выйти")}
+            >
+              <svg
+                width="23"
+                height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              >
+                <path d="M11 4H4v16h7M9 12h12m-5-5 5 5-5 5" />
+              </svg>
+              <span>{t("Выйти")}</span>
+            </button>
+          </div>
+          {hub && near && (
+            <button
+              className="plot-prompt"
+              disabled={
+                near === activePlot || !Object.keys(building.cells).length
+              }
+              onClick={claim}
+            >
+              {t("Участок")} {near} ·{" "}
+              {near === activePlot
+                ? t("Дом здесь")
+                : Object.keys(building.cells).length
+                  ? t("Вызвать дом [E]")
+                  : t("Сохраните дом в разделе «Стройка»")}
+            </button>
+          )}
+
+          <span
+            hidden={fragile || eggMode}
+            className={"crosshair " + (aimed ? "on-target" : "")}
+            aria-hidden="true"
           >
-            <path d="M11 4H4v16h7M9 12h12m-5-5 5 5-5 5" />
-          </svg>
-          <span>{t("Выйти")}</span>
-        </button>
-      </div>
-      {hub && near && (
-        <button
-          className="plot-prompt"
-          disabled={near === activePlot || !Object.keys(building.cells).length}
-          onClick={claim}
-        >
-          {t("Участок")} {near} ·{" "}
-          {near === activePlot
-            ? t("Дом здесь")
-            : Object.keys(building.cells).length
-              ? t("Вызвать дом [E]")
-              : t("Сохраните дом в разделе «Стройка»")}
-        </button>
-      )}
-      {error && (
-        <div className="toast" role="status">
-          {error}
-        </div>
-      )}
-      <span
-        hidden={fragile || eggMode}
-        className={"crosshair " + (aimed ? "on-target" : "")}
-        aria-hidden="true"
-      >
-        *
-      </span>
-      <div className="move-stick">
-        <Stick label={t("Движение")} value={input.move} />
-      </div>
-      <div className="look-stick">
-        <Stick label={t("Обзор")} value={input.look} />
-      </div>
-      {hub && (
-        <div className="interactions">
-          <button disabled aria-label={t("Первое взаимодействие")}>
-            <svg viewBox="0 0 32 32">
-              <path
-                d="m18 2-13 17h10l-2 11 14-18H17Z"
-                fill="#ffd47a"
-                stroke="#fff1ba"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
+            *
+          </span>
+          <div className="move-stick">
+            <Stick label={t("Движение")} value={input.move} />
+          </div>
+          <div className="look-stick">
+            <Stick label={t("Обзор")} value={input.look} />
+          </div>
+          {hub && (
+            <div className="interactions">
+              <Action
+                icon="lightning"
+                onClick={act}
+                title={t("Действие") + " · F"}
+                aria-label={t("Действие")}
               />
-              <path d="M18 2 5 19l10-4Z" fill="#fff3c2" />
-            </svg>
-          </button>
-          <button disabled aria-label={t("Второе взаимодействие")}>
-            <svg viewBox="0 0 32 32">
-              <path
-                d="M14 3 18 13 28 17 18 21 14 31 10 21 1 17 10 13Z"
-                fill="#80f6ec"
-                stroke="#cbfff8"
-                strokeLinejoin="round"
-                strokeWidth="1.5"
+              <Action
+                icon="scan"
+                aria-label={t("Поиск ресурсов")}
+                title={t("Поиск ресурсов")}
+                onClick={() =>
+                  useNet.setState((s) => ({ scan: ((s.scan || 0) + 1) % 6 }))
+                }
               />
-              <path d="M14 3v14H1l9-4Zm0 28V17h14l-10 4Z" fill="#dcfffb" />
-              <path
-                d="M26 1 28 5 32 7 28 9 26 13 24 9 20 7 24 5Z"
-                fill="#fff"
-              />
-            </svg>
-          </button>
-        </div>
+            </div>
+          )}
+          <Action
+            icon="leap"
+            className="jump-button"
+            aria-label={t("Прыжок")}
+            title={t("Прыжок")}
+            onPointerDown={() => {
+              input.jump = true;
+            }}
+            onClick={(e) => {
+              if (!e.detail) input.jump = true;
+            }}
+          />
+        </>
       )}
-      <button
-        className="jump-button"
-        aria-label={t("Прыжок")}
-        title={t("Прыжок")}
-        onPointerDown={() => {
-          input.jump = true;
-        }}
-        onClick={(e) => {
-          if (!e.detail) input.jump = true;
-        }}
-      >
-        <svg
-          viewBox="0 0 32 32"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="m6 15 10-10 10 10M16 6v15M8 27h16" />
-        </svg>
-      </button>
     </section>
   );
 }

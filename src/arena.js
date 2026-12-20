@@ -89,7 +89,8 @@ export function trace(edits, p, dir, range, players = []) {
       z = p.z + dir[2] * d;
     const pos = [Math.round(x), Math.floor(y), Math.round(z)];
     if (!inside(pos[0], pos[2])) break;
-    if (voxel(edits, ...pos) || y < -10) return { pos, previous };
+    if (voxel(edits, ...pos) || y < -10)
+      return { pos, previous, point: [x, y, z] };
     const victim = players.find(
       (q) =>
         q !== p &&
@@ -100,7 +101,7 @@ export function trace(edits, p, dir, range, players = []) {
         y >= q.y &&
         y <= q.y + 2,
     );
-    if (victim) return { pos, previous, victim };
+    if (victim) return { pos, previous, victim, point: [x, y, z] };
     previous = pos;
   }
   return {};

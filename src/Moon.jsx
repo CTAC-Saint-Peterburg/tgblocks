@@ -1,3 +1,6 @@
+import { HubScene } from "./HubScene";
+import { Nature } from "./Nature";
+import { pitAt } from "./map";
 import { Crown } from "./Race.jsx";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -39,7 +42,7 @@ function terrainPage(px, pz, endX, endZ, step) {
         z = pz * chunkSize + j * step;
       positions.push(x, elevation(x, z), z);
       const a = i * cols + j;
-      if (i < rows - 1 && j < cols - 1)
+      if (i < rows - 1 && j < cols - 1 && !pitAt(x, z))
         indices.push(a, a + 1, a + cols, a + cols, a + 1, a + cols + 1);
     }
   const g = new BufferGeometry();
@@ -62,6 +65,9 @@ const Page = React.memo(function Page({ x, z, endX, endZ, step }) {
 });
 function Landscape() {
   const { cx, cz, radius } = useNet((s) => s.view);
+  const beds = useNet((s) => s.zones).filter(
+    (t) => t.kind === "lake" || t.kind === "pit",
+  );
   const tiles = [];
   for (
     let x = Math.max(-8, Math.floor((cx - radius) / 5));
@@ -75,14 +81,22 @@ function Landscape() {
     ) {
       const far =
         Math.max(Math.abs(x * 5 + 2 - cx), Math.abs(z * 5 + 2 - cz)) > 9;
+      const local = beds.filter(
+        (b) =>
+          Math.abs(b.x - x * 50 - 25) < 30 + b.radius &&
+          Math.abs(b.z - z * 50 - 25) < 30 + b.radius,
+      );
+      const terrainKey = local
+        .map((b) => [b.kind, b.x, b.z, b.radius, b.base].join("/"))
+        .join(",");
       tiles.push(
         <Page
-          key={x + "," + z}
+          key={x + "," + z + terrainKey}
           x={Math.max(x * 5, cx - radius)}
           z={Math.max(z * 5, cz - radius)}
           endX={Math.min(x * 5 + 5, cx + radius + 1)}
           endZ={Math.min(z * 5 + 5, cz + radius + 1)}
-          step={far ? 5 : 1}
+          step={far && !terrainKey.includes("pit") ? 5 : 1}
         />,
       );
     }
@@ -348,9 +362,11 @@ export function LunarWorld() {
             </mesh>
           ))}
           <Dome radius={hub} />
+          <HubScene />
         </group>
       )}
       <Landscape />
+      <Nature />
       {shown(0, mountainZ, 5) && (
         <mesh position={[0, 0, mountainZ]}>
           <sphereGeometry args={[49, 36, 16]} />

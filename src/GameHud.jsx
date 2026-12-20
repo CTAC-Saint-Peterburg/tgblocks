@@ -1,6 +1,8 @@
+import { Coin } from "./HubScene";
+import { emotes } from "./emotes";
 import React, { useMemo, useRef, useLayoutEffect } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Hud, OrthographicCamera } from "@react-three/drei";
+import { Hud, OrthographicCamera, RoundedBox } from "@react-three/drei";
 import { MathUtils } from "three";
 import { Avatar } from "./Avatar";
 import Bricks from "./Bricks";
@@ -9,7 +11,7 @@ import { standardSkin } from "./skin";
 import Moon from "./SmallMoon";
 
 // Work in CSS pixels. Measure only when layout changes, never during a drag.
-function Anchor({ selector, children }) {
+function Anchor({ selector, children, tile = false }) {
   const { gl, size } = useThree(),
     ref = useRef();
   useLayoutEffect(() => {
@@ -34,15 +36,26 @@ function Anchor({ selector, children }) {
   }, [gl, size, selector]);
   return (
     <group ref={ref}>
-      <mesh position-z={-0.65}>
-        <circleGeometry args={[0.49, 48]} />
-        <meshBasicMaterial
-          color="#12183a"
-          transparent
-          opacity={0.69}
-          depthWrite={false}
-        />
-      </mesh>
+      {tile ? (
+        <RoundedBox
+          args={[0.99, 0.99, 0.36]}
+          radius={0.165}
+          smoothness={2}
+          position-z={-0.65}
+        >
+          <meshBasicMaterial color="#252949" />
+        </RoundedBox>
+      ) : (
+        <mesh position-z={-0.65}>
+          <circleGeometry args={[0.49, 48]} />
+          <meshBasicMaterial
+            color="#12183a"
+            transparent
+            opacity={0.69}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
       {children}
     </group>
   );
@@ -97,7 +110,21 @@ function Thumb({ axis, children }) {
   );
   return <group ref={ref}>{children}</group>;
 }
-export function GameHud({ model, input, first, canSwitch, hub }) {
+function Preview({ model, name }) {
+  const bones = useRef({});
+  return (
+    <Anchor tile selector={'[data-emote="' + name + '"]'}>
+      <group
+        scale={name === "victory" ? 0.248 : 0.286}
+        rotation={[0.09, name === "tired" ? -0.85 : -0.33, 0]}
+        position-y={-0.205}
+      >
+        <Avatar model={model} legs={bones} preview={name} />
+      </group>
+    </Anchor>
+  );
+}
+export function GameHud({ model, input, first, canSwitch, hub, openEmotes }) {
   return (
     <Hud>
       <OrthographicCamera
@@ -109,6 +136,13 @@ export function GameHud({ model, input, first, canSwitch, hub }) {
       <hemisphereLight args={["#fffaff", "#b5b4de", 1.85]} />
       <directionalLight position={[-4, 6, 5]} intensity={2.2} />
       <directionalLight position={[4, 1, -2]} color="#aca2ff" intensity={1.4} />
+      {hub && (
+        <Anchor selector=".coin-space">
+          <group scale={0.86}>
+            <Coin />
+          </group>
+        </Anchor>
+      )}
       <Anchor selector=".move-stick .stick">
         <Thumb axis={input.move}>
           <group scale={0.47}>
@@ -121,6 +155,10 @@ export function GameHud({ model, input, first, canSwitch, hub }) {
           <Portrait model={model} axis={input.look} />
         </Thumb>
       </Anchor>
+      {openEmotes &&
+        Object.keys(emotes).map((name) => (
+          <Preview key={name} name={name} model={model} />
+        ))}
       {canSwitch && (
         <Anchor key={String(hub)} selector=".face">
           <Portrait key={String(first)} model={model} full={first} />
