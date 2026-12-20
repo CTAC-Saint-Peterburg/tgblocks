@@ -1,0 +1,430 @@
+.game-screen {
+  --side: clamp(22px, 3vw, 54px);
+  --bottom: clamp(20px, 4dvh, 48px);
+  --dial: clamp(104px, 14dvh, 138px);
+  --action: clamp(54px, 7dvh, 66px);
+  --top: clamp(16px, 2.7dvh, 34px);
+  --camera: 60px;
+  --glass: linear-gradient(155deg, #34375bec, #191c39eb);
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  background: #10152c;
+  -webkit-tap-highlight-color: transparent;
+}
+.game-screen button {
+  touch-action: manipulation;
+}
+.game-screen .inventory,
+.game-screen .game-skin,
+.game-screen .face {
+  position: absolute;
+  top: var(--top);
+}
+.game-screen .face,
+.game-screen .inventory > button,
+.game-screen .exit-game,
+.game-skin select,
+.game-screen .back-hub {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 46px;
+  color: #faf8ff;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 16px;
+  border: 1px solid #bbbfff60;
+  background: var(--glass);
+  box-shadow:
+    inset 0 1px #fff2,
+    0 4px 12px #08092936;
+  padding: 0 16px;
+}
+.game-screen .face {
+  left: var(--side);
+  width: var(--camera);
+  height: var(--camera);
+  z-index: 5;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #bba8ff;
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 4px #a88aff26,
+    0 0 16px #ab93ff44;
+}
+.game-screen .face[aria-pressed="true"] {
+  border-color: #6bf8db;
+  box-shadow: 0 0 16px #93fae052;
+}
+.game-screen .inventory {
+  left: calc(var(--side) + var(--camera) + 14px);
+  top: calc(var(--top) + (var(--camera) - 46px) / 2);
+  z-index: 8;
+}
+.game-screen .inventory > button svg {
+  color: #d2c1ff;
+}
+.game-screen .inventory > div {
+  border-radius: 18px;
+  border-color: #aaa2ff5c;
+  background: #171931f5;
+  box-shadow: 0 14px 40px #0e0e2b55;
+  touch-action: pan-y;
+}
+.game-screen .inventory > div button {
+  background: #363959a8;
+  border-color: #b7adff4a;
+  border-radius: 12px;
+}
+.game-screen .game-skin {
+  right: var(--side);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  top: calc(var(--top) + (var(--camera) - 46px) / 2);
+}
+.game-skin select {
+  max-width: 28vw;
+  padding: 0 8px;
+  font-size: 12px;
+  background-color: #1b1d33;
+}
+.game-screen .exit-game {
+  border-color: #ffb5ce69;
+  background: linear-gradient(135deg, #472f51e6, #271b39f2);
+}
+.exit-game svg {
+  color: #ffb4cc;
+}
+.game-screen .face:hover,
+.game-screen .inventory button:hover,
+.game-screen .exit-game:hover,
+.game-screen .back-hub:hover {
+  border-color: white;
+  box-shadow: 0 0 16px #aa9bff66;
+}
+.game-screen:has(.back-hub) .face {
+  top: 68px;
+  left: 12px;
+}
+.move-stick,
+.look-stick,
+.interactions,
+.jump-button {
+  position: absolute;
+}
+.move-stick,
+.look-stick {
+  bottom: var(--bottom);
+}
+.move-stick {
+  left: var(--side);
+}
+.look-stick {
+  right: var(--side);
+}
+.stick-zone {
+  text-align: center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-shadow:
+    0 1px 5px #090a24,
+    0 1px 2px #090a24;
+}
+.stick-zone span {
+  display: block;
+  position: absolute;
+  top: calc(100% + 5px);
+  width: 100%;
+  pointer-events: none;
+}
+.stick {
+  position: relative;
+  width: var(--dial);
+  height: var(--dial);
+  cursor: grab;
+  border-radius: 50%;
+  border: 2px solid #e1dcffc4;
+  box-shadow:
+    inset 0 0 0 5px #c5cbff18,
+    inset 0 0 22px #a3acfc3b,
+    0 4px 16px #08082838;
+  color: #f2efffcc;
+  touch-action: none;
+}
+.stick svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.stick:active {
+  cursor: grabbing;
+  border-color: #98ffe7;
+  color: #98ffe7;
+  box-shadow:
+    0 0 25px #84ffec78,
+    inset 0 0 14px #84ffec38;
+}
+.interactions {
+  right: calc(var(--side) + (var(--dial) - var(--action)) / 2);
+  bottom: calc(var(--bottom) + var(--dial) + 18px);
+  display: grid;
+  gap: 12px;
+}
+.game-screen .interactions button,
+.game-screen .jump-button {
+  width: var(--action);
+  height: var(--action);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #ebe1ffb3;
+  box-shadow:
+    0 4px 0 #161b404d,
+    inset 0 2px #ffffff38,
+    0 5px 16px #05082a33;
+  background: var(--glass);
+  opacity: 1;
+  touch-action: none;
+}
+.interactions svg,
+.jump-button svg {
+  width: 53%;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #19143255);
+}
+.game-screen .interactions button:first-child {
+  border-color: #ffdc91c9;
+  background: linear-gradient(#524464e6, #352b4bec);
+}
+.game-screen .interactions button:last-child {
+  border-color: #90fce6c4;
+  background: linear-gradient(#345274ec, #233158ec);
+}
+.game-screen .jump-button {
+  right: calc(var(--side) + var(--dial) + 18px);
+  bottom: calc(var(--bottom) + (var(--dial) - var(--action)) / 2);
+  background: linear-gradient(155deg, #c0afff, #7857cf);
+  color: white;
+  box-shadow:
+    0 4px 0 #52408bcc,
+    inset 0 2px #ffffff57,
+    0 5px 20px #593fa34a;
+}
+.game-screen .jump-button:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 18px #ddd6ff;
+}
+.game-screen .duck-button {
+  right: calc(var(--side) + var(--dial) + 15px);
+  bottom: calc(var(--bottom) + var(--dial) + 4px);
+}
+.game-screen :is(.race-grab, .grab-egg, .fire) {
+  right: var(--side);
+  bottom: calc(var(--bottom) + var(--dial) + 16px);
+}
+.game-screen .belt button,
+.game-screen .fire button,
+.game-screen .teams button {
+  border-radius: 14px;
+  border-color: #ddd1ff8a;
+  box-shadow: 0 3px 7px #14173533;
+}
+.game-loading {
+  width: min(310px, 100%);
+  margin: auto;
+  text-align: center;
+  color: #e3ddff;
+  font-weight: 600;
+  font-size: 13px;
+  pointer-events: none;
+}
+.game-loading > div {
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 8px;
+  height: 6px;
+  background: #a2a3ce42;
+}
+.game-loading i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #aa89ff, #81ffe9);
+  transition: width 0.32s ease;
+}
+.game-screen .game-loading {
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  bottom: var(--bottom);
+  transform: translateX(-50%);
+  padding: 12px 20px 16px;
+  background: #10162de6;
+  border-radius: 16px;
+  animation: load-in 0.25s ease-out;
+}
+.game-screen .game-loading i {
+  animation: bar-in 0.38s ease-out;
+}
+@keyframes bar-in {
+  from {
+    max-width: 0;
+  }
+  to {
+    max-width: 100%;
+  }
+}
+@keyframes load-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (max-width: 770px), (max-height: 560px) {
+  .game-screen {
+    --dial: clamp(82px, 23vw, 100px);
+    --side: 16px;
+    --bottom: 32px;
+    --action: 46px;
+    --top: 14px;
+    --camera: 50px;
+  }
+  .game-screen .inventory > button,
+  .game-screen .exit-game {
+    width: 46px;
+    padding: 0;
+    border-radius: 14px;
+  }
+  .game-screen .inventory > button span,
+  .exit-game span {
+    display: none;
+  }
+  .game-screen .inventory {
+    left: calc(var(--side) + var(--camera) + 9px);
+  }
+  .game-screen .inventory > div {
+    margin-left: calc(-1 * var(--camera) - 9px);
+    width: min(330px, 90vw);
+  }
+  .game-screen .belt {
+    bottom: calc(var(--bottom) + var(--dial) + 8px);
+  }
+  .game-screen:has(.belt) .fire {
+    bottom: calc(var(--bottom) + var(--dial) + 58px);
+  }
+  .game-screen .jump-button {
+    right: calc(var(--side) + var(--dial) + 10px);
+  }
+  .game-screen .game-loading {
+    width: 52%;
+    bottom: calc(var(--bottom) + var(--dial) + 18px);
+  }
+  .game-screen .plot-prompt {
+    bottom: calc(var(--bottom) + var(--dial) + 18px);
+    max-width: 52%;
+  }
+}
+@media (max-height: 500px) {
+  .game-screen {
+    --dial: 78px;
+    --action: 44px;
+    --side: 14px;
+    --top: 9px;
+    --bottom: 14px;
+    --camera: 46px;
+  }
+  .stick-zone span {
+    display: none;
+  }
+  .game-screen .interactions {
+    display: flex;
+    right: var(--side);
+    gap: 8px;
+  }
+  .game-screen .belt {
+    bottom: 8px;
+    max-width: calc(100vw - 290px);
+  }
+  .game-screen:has(.belt) .fire {
+    bottom: 110px;
+  }
+  .game-screen .fire button:first-child {
+    min-height: 44px;
+  }
+  .game-screen .game-loading {
+    bottom: 14px;
+    width: 34%;
+  }
+}
+.game-screen .arena-exit {
+  top: 10px;
+  right: 10px;
+}
+.game-screen .arena-exit button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.arena-exit span {
+  display: none;
+}
+.game-screen .back-hub {
+  height: 44px;
+}
+.game-screen :is(.jump-radar, .egg-map) {
+  top: 64px;
+  right: 10px;
+  left: auto;
+}
+@media (max-width: 680px) {
+  .game-screen .back-hub {
+    padding: 0 6px;
+    font-size: 11px;
+    max-width: 18vw;
+  }
+  .game-screen .score {
+    max-width: 58vw;
+    width: max-content;
+  }
+  .game-screen .belt button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .game-screen .game-skin select {
+    max-width: 31vw;
+  }
+}
+@media (max-height: 500px) {
+  .game-screen :is(.jump-radar, .egg-map) {
+    top: 8px;
+    right: 62px;
+    width: 62px;
+  }
+  .game-screen .belt {
+    justify-content: center;
+  }
+  .game-screen .belt button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 350px) {
+  .game-screen {
+    --side: 10px;
+    --dial: 76px;
+  }
+}

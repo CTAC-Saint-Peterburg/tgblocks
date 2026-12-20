@@ -17,11 +17,46 @@ import {
   servers,
   writeLocal,
 } from "./network";
-import { Avatar } from "./Game";
+import { Avatar } from "./Avatar";
 import { standardSkin } from "./skin";
 import { pack } from "./model";
 import Bricks from "./Bricks";
 import { Missing } from "./Missing";
+const stages = [
+  "",
+  "Подключение…",
+  "Загрузка карты…",
+  "Загрузка игроков…",
+  "Загрузка моделей…",
+  "Подготовка сцены…",
+  "Готово",
+];
+export function LoadingBar() {
+  const { t } = useTranslation(),
+    stage = useNet((s) => s.loading);
+  useEffect(() => {
+    if (stage !== 6) return;
+    const timer = setTimeout(() => {
+      if (useNet.getState().loading === 6) useNet.setState({ loading: 0 });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [stage]);
+  if (!stage) return null;
+  return (
+    <div className="game-loading" role="status">
+      <span>{t(stages[stage])}</span>
+      <div
+        role="progressbar"
+        aria-label={t("Загрузка…")}
+        aria-valuenow={stage}
+        aria-valuemin={0}
+        aria-valuemax={6}
+      >
+        <i style={{ width: (100 * stage) / 6 + "%" }} />
+      </div>
+    </div>
+  );
+}
 export function Lobby() {
   const { t } = useTranslation();
   const [info, setInfo] = useState({}),
@@ -51,7 +86,8 @@ export function Lobby() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (nick.trim()) connect(url, nick.trim());
+          if (nick.trim() && status !== "Подключение…" && info[url])
+            connect(url, nick.trim());
         }}
       >
         <h1>{t("Выбор сервера")}</h1>
@@ -89,7 +125,11 @@ export function Lobby() {
         >
           {t("Играть")}
         </button>
-        {status && <p>{t(status)}</p>}
+        {status === "Подключение…" ? (
+          <LoadingBar />
+        ) : (
+          status && <p>{t(status)}</p>
+        )}
       </form>
     </section>
   );
@@ -379,7 +419,30 @@ export function Inventory({ session }) {
   const list = open ? items() : [];
   return (
     <div className="inventory">
-      <button onClick={() => toggle(!open)}>{t("Мои предметы")}</button>
+      <button
+        aria-expanded={open}
+        aria-label={t("Мои предметы")}
+        title={t("Мои предметы")}
+        onClick={() => toggle(!open)}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="23"
+          height="23"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        >
+          <path
+            d="M12 2 22 7.5v10L12 23 2 17.5v-10Z"
+            fill="#aa91ff"
+            fillOpacity=".42"
+          />
+          <path d="m2 7.5 10 5.4 10-5.4M12 13v10M7 5l10 5.4v4" />
+        </svg>
+        <span>{t("Мои предметы")}</span>
+      </button>
       {open && (
         <div>
           {!list.length && <p>{t("Создайте предмет в редакторе")}</p>}

@@ -1,7 +1,7 @@
 {
   "name": "tgblocks",
   "private": true,
-  "version": "4.5.0",
+  "version": "4.6.0",
   "type": "module",
   "scripts": {
     "test": "node --test server/modes.test.js",

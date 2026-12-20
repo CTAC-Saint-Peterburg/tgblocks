@@ -193,5 +193,13 @@
   "Не удалось сохранить дом в этом браузере": "Impossible d’enregistrer la maison",
   "Не удалось открыть файл. Выберите GLB, сохранённый в TG Blocks.": "Choisissez un GLB enregistré par TG Blocks.",
   "Не удалось сохранить модель. Попробуйте ещё раз.": "Échec de l’enregistrement. Réessayez.",
-  "Переправа": "Traversée"
+  "Переправа": "Traversée",
+  "Вид от третьего лица": "Vue à la troisième personne",
+  "Первое взаимодействие": "Première interaction",
+  "Второе взаимодействие": "Deuxième interaction",
+  "Загрузка карты…": "Chargement de la carte…",
+  "Загрузка игроков…": "Chargement des joueurs…",
+  "Загрузка моделей…": "Chargement des modèles…",
+  "Подготовка сцены…": "Préparation de la scène…",
+  "Готово": "Prêt"
 }

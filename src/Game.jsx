@@ -16,76 +16,24 @@ import React, {
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Box3, Ray, Vector3 } from "three";
-import Bricks from "./Bricks";
+import { Avatar } from "./Avatar";
+import { GameHud, stickTravel } from "./GameHud";
+
 import { LunarWorld, groundHeight, signPoint } from "./Moon";
 import { plots } from "./house";
 import { useBuilding } from "./store";
-import { parts, pack } from "./model";
+
 import { standardSkin } from "./skin";
 import { useZoom } from "./useZoom";
 import "./game.css";
-import { Shared, Inventory } from "./Online";
-import { send, useNet, leave, requestAsset } from "./network";
+import { LoadingBar, Shared, Inventory } from "./Online";
+import { send, useNet, leave, requestAsset, finishFrame } from "./network";
 import { Battle, Held, FightUI } from "./Battle";
 import { tools, canStand, floorAt } from "./arena";
 import { limit, nearGate } from "./map";
 import { Raycaster } from "three";
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-export function Avatar({ model, legs, crouch = false }) {
-  const packed = useMemo(
-    () =>
-      parts.map(([id, , dim, center]) => {
-        const pivot = id.endsWith("Leg") ? 6 : 0;
-        const boxes = pack(model[id] || {}, dim).map((b) => [
-          b.x + (b.w - dim[0]) / 2,
-          b.y + (b.h - dim[1]) / 2 - pivot,
-          b.z + (b.d - dim[2]) / 2,
-          b.w,
-          b.h,
-          b.d,
-          b.color,
-        ]);
-        return { id, boxes, at: [center[0], center[1] + pivot, center[2]] };
-      }),
-    [model],
-  );
-  const bend = useRef(0);
-  useFrame((_, dt) => {
-    if (!crouch && !bend.current) return;
-    bend.current +=
-      ((crouch ? 1 : 0) - bend.current) * (1 - Math.exp(-dt * 30));
-    if (!crouch && bend.current < 0.002) bend.current = 0;
-    const k = bend.current;
-    for (const { id, at } of packed) {
-      const bone = legs.current[id];
-      if (!bone) continue;
-      bone.position.y = at[1] - 9.92 * k;
-      if (id.endsWith("Leg")) bone.rotation.x = -1.396 * k;
-      else {
-        bone.position.z = at[2] + (id === "head" ? 3 : 1.5) * k;
-        bone.rotation.x =
-          (id === "torso" ? 0.26 : id === "head" ? 0 : 0.65) * k;
-      }
-    }
-  });
-  return (
-    <bone scale={1 / 16}>
-      {packed.map(({ id, boxes, at }) => (
-        <bone
-          name={id}
-          position={at}
-          key={id}
-          ref={(bone) => {
-            legs.current[id] = bone;
-          }}
-        >
-          {boxes.length > 0 && <Bricks boxes={boxes} />}
-        </bone>
-      ))}
-    </bone>
-  );
-}
 function World({ model, input, onFocus, session, first, tool }) {
   const football = useNet((s) => s.arena?.mode === "football"),
     eggMode = useNet((s) => s.arena?.mode === "eggs"),
@@ -105,6 +53,7 @@ function World({ model, input, onFocus, session, first, tool }) {
     (s) =>
       s.arena?.mode === "jump" && s.players.find((p) => p.id === s.id)?.crouch,
   );
+  useFrame(finishFrame);
   const fps = !eggMode && !fragile && (first || combat);
   const actor = useRef(),
     shadow = useRef(),
@@ -462,24 +411,21 @@ function World({ model, input, onFocus, session, first, tool }) {
   );
 }
 function Stick({ label, value }) {
-  const [pos, setPos] = useState([0, 0]),
-    owner = useRef(null);
+  const owner = useRef(null);
   const move = (e) => {
     if (owner.current !== e.pointerId) return;
     const b = e.currentTarget.getBoundingClientRect(),
-      r = b.width * 0.32;
+      r = b.width * stickTravel;
     let x = (e.clientX - b.left - b.width / 2) / r,
       y = (e.clientY - b.top - b.height / 2) / r;
     const n = Math.max(1, Math.hypot(x, y));
     value.x = x / n;
     value.y = y / n;
-    setPos([value.x * r, value.y * r]);
   };
   const stop = (e) => {
     if (owner.current === e.pointerId) {
       owner.current = null;
       value.x = value.y = 0;
-      setPos([0, 0]);
     }
   };
   return (
@@ -498,7 +444,23 @@ function Stick({ label, value }) {
         onPointerCancel={stop}
         onPointerUp={stop}
       >
-        <i style={{ transform: `translate(${pos[0]}px,${pos[1]}px)` }} />
+        {[0, 90, 180, 270].map((a) => (
+          <svg
+            key={a}
+            style={{ transform: "rotate(" + a + "deg)" }}
+            viewBox="0 0 100 100"
+            aria-hidden="true"
+          >
+            <path
+              d="M45 12 50 8 55 12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        ))}
       </div>
       <span>{label}</span>
     </div>
@@ -574,7 +536,8 @@ export default function Game({ model, custom, skin, onSkin, session }) {
         e.preventDefault();
       if (e.code === "KeyE" && !e.repeat)
         eggMode || racing ? send("grab") : claim();
-      if (e.code === "KeyV") setFirst((f) => !f);
+      if (e.code === "KeyV" && !e.repeat && !combat && !fragile && !eggMode)
+        setFirst((f) => !f);
       if (combat) {
         if (e.code === "KeyR") send("reloadTool", { tool });
         if (e.code === "KeyF") {
@@ -608,7 +571,11 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [input, claim, combat, tool, eggMode, jumping, racing]);
+  }, [input, claim, combat, tool, eggMode, jumping, racing, fragile]);
+  const activeModel = custom && skin === "custom" ? model : standardSkin;
+  const hub = !eggMode && !fragile && !football && !combat;
+  const canSwitch = hub || football;
+  const viewLabel = t(first ? "Вид от третьего лица" : "Вид от первого лица");
   return (
     <section className="game-screen" aria-label={t("Игра")}>
       <Canvas
@@ -619,41 +586,68 @@ export default function Game({ model, custom, skin, onSkin, session }) {
         <World
           first={first}
           tool={tool}
-          model={custom && skin === "custom" ? model : standardSkin}
+          model={activeModel}
           input={input}
           onFocus={setFocus}
           session={session}
         />
+        <GameHud
+          model={activeModel}
+          input={input}
+          first={first}
+          canSwitch={canSwitch}
+          hub={hub}
+        />
       </Canvas>
+      <LoadingBar />
       <FightUI input={input} tool={tool} select={select} />
-      {!eggMode && !fragile && !football && !combat && (
-        <>
-          <Inventory session={session} />
-          <button
-            className="face"
-            aria-label={t("Вид от первого лица")}
-            aria-pressed={first}
-            onClick={() => setFirst((v) => !v)}
-          >
-            ☺
-          </button>
-          <div className="game-skin">
-            <button onClick={leave}>{t("Выйти")}</button>
-            <label htmlFor="skin">{t("Персонаж")}</label>
-            <select
-              id="skin"
-              value={custom ? skin : "standard"}
-              onChange={(e) => onSkin(e.target.value)}
-            >
-              <option value="standard">{t("Стандартный скин")}</option>
-              <option value="custom" disabled={!custom}>
-                {t("Моя модель")}
-              </option>
-            </select>
-          </div>
-        </>
+      {canSwitch && (
+        <button
+          className="face"
+          aria-label={viewLabel}
+          title={viewLabel + " · V"}
+          aria-pressed={first}
+          onClick={(e) => {
+            setFirst((v) => !v);
+            if (e.detail) e.currentTarget.blur();
+          }}
+        />
       )}
-      {!eggMode && !fragile && !football && !combat && near && (
+      {hub && <Inventory session={session} />}
+      <div className={hub ? "game-skin" : "game-skin arena-exit"}>
+        {hub && custom && (
+          <select
+            id="skin"
+            aria-label={t("Персонаж")}
+            value={skin}
+            onChange={(e) => onSkin(e.target.value)}
+          >
+            <option value="standard">{t("Стандартный скин")}</option>
+            <option value="custom">{t("Моя модель")}</option>
+          </select>
+        )}
+        <button
+          className="exit-game"
+          onClick={leave}
+          aria-label={t("Выйти")}
+          title={t("Выйти")}
+        >
+          <svg
+            width="23"
+            height="23"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          >
+            <path d="M11 4H4v16h7M9 12h12m-5-5 5 5-5 5" />
+          </svg>
+          <span>{t("Выйти")}</span>
+        </button>
+      </div>
+      {hub && near && (
         <button
           className="plot-prompt"
           disabled={near === activePlot || !Object.keys(building.cells).length}
@@ -685,13 +679,35 @@ export default function Game({ model, custom, skin, onSkin, session }) {
       <div className="look-stick">
         <Stick label={t("Обзор")} value={input.look} />
       </div>
-      {!eggMode && !fragile && !football && !combat && (
+      {hub && (
         <div className="interactions">
-          <button disabled aria-label="Первое взаимодействие (заглушка)">
-            ✧
+          <button disabled aria-label={t("Первое взаимодействие")}>
+            <svg viewBox="0 0 32 32">
+              <path
+                d="m18 2-13 17h10l-2 11 14-18H17Z"
+                fill="#ffd47a"
+                stroke="#fff1ba"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+              <path d="M18 2 5 19l10-4Z" fill="#fff3c2" />
+            </svg>
           </button>
-          <button disabled aria-label="Второе взаимодействие (заглушка)">
-            ☆
+          <button disabled aria-label={t("Второе взаимодействие")}>
+            <svg viewBox="0 0 32 32">
+              <path
+                d="M14 3 18 13 28 17 18 21 14 31 10 21 1 17 10 13Z"
+                fill="#80f6ec"
+                stroke="#cbfff8"
+                strokeLinejoin="round"
+                strokeWidth="1.5"
+              />
+              <path d="M14 3v14H1l9-4Zm0 28V17h14l-10 4Z" fill="#dcfffb" />
+              <path
+                d="M26 1 28 5 32 7 28 9 26 13 24 9 20 7 24 5Z"
+                fill="#fff"
+              />
+            </svg>
           </button>
         </div>
       )}
@@ -706,7 +722,16 @@ export default function Game({ model, custom, skin, onSkin, session }) {
           if (!e.detail) input.jump = true;
         }}
       >
-        ↑
+        <svg
+          viewBox="0 0 32 32"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="m6 15 10-10 10 10M16 6v15M8 27h16" />
+        </svg>
       </button>
     </section>
   );

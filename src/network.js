@@ -26,6 +26,7 @@ export const useNet = create(() => ({
   stats: {},
   notice: "",
   file: null,
+  loading: 0,
   status: "",
   revision: 0,
 }));
@@ -116,6 +117,17 @@ export function readLocal(key, fallback) {
   }
 }
 export const progressKey = "tg.progress.v1";
+// Initial sync only. Later chunks stream in without interrupting play.
+let sceneStarted = 0;
+export function finishFrame() {
+  const { loading } = useNet.getState();
+  if (
+    loading === 4 &&
+    (!waiting.size || performance.now() - sceneStarted > 8000)
+  )
+    update({ loading: 5 });
+  else if (loading === 5) update({ loading: 6 });
+}
 export function connect(url, nick) {
   function record(m) {
     if (admin) return;
@@ -150,6 +162,7 @@ export function connect(url, nick) {
   evicted.clear();
   const ws = (socket = new WebSocket(url.replace(/^http/, "ws") + "/world"));
   update({
+    loading: admin ? 0 : 1,
     status: "Подключение…",
     actions: {},
     equipped: {},
@@ -160,11 +173,16 @@ export function connect(url, nick) {
     gate: null,
     teleport: { position: [0, 0.12, 0], yaw: 0 },
   });
-  ws.onopen = () => ws.send(JSON.stringify({ type: "join", nick }));
+  ws.onopen = () => {
+    if (ws !== socket) return;
+    if (!admin) update({ loading: 2 });
+    ws.send(JSON.stringify({ type: "join", nick }));
+  };
   ws.onclose = (e) => {
     if (ws !== socket) return;
     update({
       id: null,
+      loading: 0,
       players: [],
       status:
         e.code === 4003
@@ -298,6 +316,8 @@ export function connect(url, nick) {
         break;
       case "welcome":
         record(m);
+        if (!admin) update({ loading: 3 });
+      // Both welcome and a world refresh install a new map.
       case "world":
         installMap(m.world);
         update((s) => ({
@@ -319,6 +339,11 @@ export function connect(url, nick) {
           users: m.users || [],
           ball: m.ball || null,
         });
+        if (useNet.getState().loading === 3) {
+          nearby([0, 0, 0]);
+          sceneStarted = performance.now();
+          update({ loading: 4 });
+        }
         break;
       case "stats":
         update({ stats: m });

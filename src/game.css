@@ -41,19 +41,6 @@
   height: 100%;
   cursor: pointer;
 }
-.game-screen {
-  flex: 1;
-  min-height: 370px;
-  margin: 14px 18px 0;
-  position: relative;
-  isolation: isolate;
-  border: 1px solid #45474a;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #c4dfdf;
-  user-select: none;
-  touch-action: none;
-}
 .game-screen > div:first-child {
   position: absolute !important;
   inset: 0;
@@ -61,30 +48,6 @@
 .game-screen canvas,
 .viewport canvas {
   touch-action: none !important;
-}
-.game-skin {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  display: grid;
-  gap: 5px;
-  padding: 10px 12px;
-  border: 1px solid #56535f;
-  border-radius: 9px;
-  background: #202128ed;
-  color: #dad6e2;
-}
-.game-skin label {
-  font-size: 11px;
-  color: #b5afc0;
-}
-.game-skin select {
-  background: #282832;
-  color: #f0eaf4;
-  border: 1px solid #484550;
-  border-radius: 5px;
-  padding: 6px 24px 6px 8px;
-  font-size: 13px;
 }
 .crosshair {
   position: absolute;
@@ -95,82 +58,6 @@
   color: #fff;
   text-shadow: 0 1px 3px #32342f;
   pointer-events: none;
-}
-.move-stick,
-.look-stick,
-.interactions,
-.jump-button {
-  position: absolute;
-}
-.move-stick {
-  left: 32px;
-  bottom: 21px;
-}
-.look-stick {
-  right: 32px;
-  bottom: 21px;
-}
-.stick-zone {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  color: white;
-  font-size: 11px;
-  font-weight: 650;
-  text-shadow: 0 1px 4px #363538;
-}
-.stick,
-.interactions button,
-.jump-button {
-  display: grid;
-  place-items: center;
-  touch-action: none;
-  border-radius: 50%;
-  border: 1.5px solid #ffffffa6;
-  background: #2c30375e;
-  color: white;
-  box-shadow: inset 0 0 0 3px #24283119;
-}
-.stick {
-  width: 90px;
-  height: 90px;
-  cursor: grab;
-}
-.stick:active {
-  cursor: grabbing;
-}
-.stick i {
-  display: block;
-  width: 35%;
-  height: 35%;
-  border: 1px solid #fffc;
-  border-radius: 50%;
-  background: #dedbe6a6;
-  pointer-events: none;
-}
-.interactions {
-  right: 52px;
-  bottom: 150px;
-  display: grid;
-  gap: 10px;
-}
-.interactions button,
-.jump-button {
-  width: 49px;
-  height: 49px;
-  font-size: 25px;
-}
-.interactions button:disabled {
-  opacity: 0.7;
-}
-.jump-button {
-  right: 145px;
-  bottom: 52px;
-  font-weight: 700;
-  background: #574964a8;
-}
-.jump-button:active {
-  background: #7d6392d9;
 }
 @media (max-width: 680px) {
   header:has(.file-open) {
@@ -193,68 +80,6 @@
     min-height: 29px;
     font-size: 12px;
     padding: 0 12px;
-  }
-  .game-screen {
-    margin: 8px 8px 0;
-  }
-  .move-stick {
-    left: 14px;
-    bottom: 12px;
-  }
-  .look-stick {
-    right: 14px;
-    bottom: 12px;
-  }
-  .stick {
-    width: 74px;
-    height: 74px;
-  }
-  .interactions {
-    right: 28px;
-    bottom: 116px;
-  }
-  .interactions button,
-  .jump-button {
-    width: 46px;
-    height: 46px;
-  }
-  .jump-button {
-    right: 102px;
-    bottom: 44px;
-  }
-  .game-skin {
-    top: 9px;
-    right: 9px;
-    padding: 7px 8px;
-  }
-}
-@media (max-height: 500px) and (orientation: landscape) {
-  #root:has(.game-screen) header {
-    height: 44px;
-  }
-  #root:has(.game-screen) footer {
-    display: none;
-  }
-  .game-screen {
-    min-height: 220px;
-    margin: 4px 6px;
-  }
-  .stick {
-    width: 64px;
-    height: 64px;
-  }
-  .interactions {
-    display: flex;
-    bottom: 105px;
-    right: 25px;
-  }
-  .game-skin {
-    top: 6px;
-    right: 8px;
-    padding: 4px 8px;
-  }
-  .game-skin label {
-    display: none;
   }
 }
 .plot-prompt {
@@ -364,7 +189,6 @@
     font-size: 12px;
   }
 }
-.face,
 .fire button,
 .belt button,
 .teams button,
@@ -378,7 +202,6 @@
   font-weight: 600;
   touch-action: none;
 }
-.face,
 .fire,
 .belt,
 .score,
@@ -387,13 +210,6 @@
   position: absolute;
   z-index: 6;
 }
-.face {
-  left: 16px;
-  top: 64px;
-  font-size: 27px;
-  padding: 2px 10px;
-}
-.face[aria-pressed="true"],
 .belt button[aria-pressed="true"] {
   background: #614d97;
 }
