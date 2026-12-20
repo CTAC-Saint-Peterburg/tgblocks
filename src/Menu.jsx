@@ -1,3 +1,4 @@
+import { getVolume, setVolume, playSound } from "./audio";
 import { Message } from "./Messages";
 import { count, skinsWith, housesWith, restoreHouse } from "./library";
 import React, { useEffect, useRef, useState } from "react";
@@ -230,6 +231,66 @@ const stars = Array.from({ length: 320 }, (_, i) => (
   />
 ));
 
+function Volume() {
+  const { t } = useTranslation();
+  const [value, set] = useState(getVolume);
+  useEffect(() => {
+    const sync = () => set(getVolume());
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  const preview = () => playSound("ui.preview", { gain: 0.84 });
+  return (
+    <div className="volume-control">
+      <label htmlFor="volume">{t("Громкость звуков")}</label>
+      <output htmlFor="volume">{value}%</output>
+      <input
+        id="volume"
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        value={value}
+        style={{ "--level": value + "%" }}
+        onChange={(e) => {
+          const n = e.currentTarget.valueAsNumber;
+          set(n);
+          setVolume(n);
+        }}
+        onPointerUp={preview}
+        onKeyUp={preview}
+      />
+      <button
+        type="button"
+        disabled={!value}
+        onClick={preview}
+        title={t("Прослушать")}
+        aria-label={t("Прослушать")}
+      >
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" />
+          {value ? (
+            <>
+              <path d="M16 9q3 3 0 6" />
+              {value > 50 && <path d="M19 6q6 6 0 12" />}
+            </>
+          ) : (
+            <path d="m16 10 5 5m0-5-5 5" />
+          )}
+        </svg>
+      </button>
+    </div>
+  );
+}
 export default function Menu({
   model,
   house,
@@ -396,6 +457,7 @@ export default function Menu({
             </>
           ) : panel === nav[0] ? (
             <>
+              <Volume />
               <small>{t("Язык")}</small>
               {Object.entries(languages).map(([code, name]) => (
                 <button

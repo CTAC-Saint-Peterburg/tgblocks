@@ -1,10 +1,10 @@
 {
   "name": "tgblocks",
   "private": true,
-  "version": "4.10.0",
+  "version": "4.11.0",
   "type": "module",
   "scripts": {
-    "test": "node --test server/modes.test.js server/resources.test.js server/poker.test.js",
+    "test": "node --test server/modes.test.js server/resources.test.js server/poker.test.js server/audio.test.js",
     "server": "node server/start.js",
     "dev": "vite",
     "build": "vite build",

@@ -1,3 +1,4 @@
+import { installAudio } from "./audio";
 import MotionEditor from "./MotionEditor";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -568,11 +569,15 @@ function App() {
           {t("Клик — действие · Перетаскивание — вращение")}
         </span>
         <span>
-          TG BLOCKS <i /> V4.10
+          TG BLOCKS <i /> V4.11
         </span>
       </footer>
     </>
   );
+}
+if (!admin) {
+  const uninstall = installAudio();
+  if (import.meta.hot) import.meta.hot.dispose(uninstall);
 }
 createRoot(document.getElementById("root")).render(
   <ThemeProvider theme={theme}>

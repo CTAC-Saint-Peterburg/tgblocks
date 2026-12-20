@@ -1,3 +1,5 @@
+import { playSound, clearAudio } from "./audio";
+import { createSoundRouter } from "./soundEvents";
 import { installBeds } from "./map";
 import { layout, resources, gear } from "./resources";
 import i18next from "i18next";
@@ -145,6 +147,7 @@ export function finishFrame() {
   else if (loading === 5) update({ loading: 6 });
 }
 export function connect(url, nick) {
+  const soundEvent = createSoundRouter(playSound);
   function record(m) {
     if (admin) return;
     try {
@@ -210,6 +213,7 @@ export function connect(url, nick) {
   };
   ws.onclose = (e) => {
     if (ws !== socket) return;
+    clearAudio();
     update({
       id: null,
       loading: 0,
@@ -225,6 +229,7 @@ export function connect(url, nick) {
   ws.onmessage = (e) => {
     if (ws !== socket) return;
     const m = JSON.parse(e.data);
+    if (!admin) soundEvent(useNet.getState(), m);
     switch (m.type) {
       case "hall":
         update((s) => ({ world: { ...s.world, hall: m.center } }));
@@ -247,6 +252,7 @@ export function connect(url, nick) {
         try {
           writeLocal("tg.bag.v1", JSON.stringify(bag));
           update({ bag });
+          playSound("world.trade");
           notify("+" + m.coins + " " + i18next.t("Юань"), "coin");
         } catch {
           notify("Нет места для инвентаря", "error");

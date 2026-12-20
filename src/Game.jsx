@@ -1,3 +1,5 @@
+import { playSound } from "./audio";
+import { createFootsteps } from "./soundEvents";
 import { Fall } from "./Effects";
 import { ease, respawnMs } from "./animation";
 import { Action } from "./Messages";
@@ -65,6 +67,7 @@ function World({ model, showEmotes, input, onFocus, session, first, tool }) {
       s.arena?.mode === "jump" && s.players.find((p) => p.id === s.id)?.crouch,
   );
   useFrame(finishFrame);
+  const footsteps = useMemo(() => createFootsteps(playSound), []);
   const wear = useNet((s) => s.profile.wear);
   const hand = useNet((s) => s.players.find((p) => p.id === s.id)?.hand);
   const swingAt = useNet((s) => s.players.find((p) => p.id === s.id)?.swing);
@@ -280,6 +283,7 @@ function World({ model, showEmotes, input, onFocus, session, first, tool }) {
       return;
     if (state.teleport) {
       p.fromArray(state.teleport.position);
+      footsteps(p, true, true);
       input.yaw = jumping ? Math.atan2(p.x - spinner, p.z) : state.teleport.yaw;
       input.pitch = racing
         ? 0.135
@@ -394,6 +398,7 @@ function World({ model, showEmotes, input, onFocus, session, first, tool }) {
         lastSent.current = performance.now();
       }
       input.jump = false;
+      footsteps(self, !self.vy, !!self.dead);
       target.set(follow.x, follow.y, follow.z);
       if (p.distanceToSquared(target) > 100) p.copy(target);
       else p.lerp(target, 1 - Math.exp(-dt * 26));
@@ -455,6 +460,7 @@ function World({ model, showEmotes, input, onFocus, session, first, tool }) {
       velocity.current = 0;
     p.y = Math.max(floor, p.y + velocity.current * dt);
     if (p.y === floor) velocity.current = 0;
+    footsteps(p, p.y === floor);
     if (hand && !combat && !football && speed <= 0.04)
       actor.current.rotation.y = yaw + Math.PI;
     if (performance.now() - lastSent.current > 65) {

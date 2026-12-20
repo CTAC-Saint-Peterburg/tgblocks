@@ -423,3 +423,64 @@
     width: 36px;
   }
 }
+.volume-control {
+  display: grid;
+  grid-template-columns: 1fr 48px;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #878cb444;
+  font-size: 14px;
+  font-weight: 600;
+}
+.volume-control output {
+  text-align: center;
+  color: #97f2dc;
+  font-variant-numeric: tabular-nums;
+}
+.menu-popup .volume-control input {
+  appearance: none;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  cursor: pointer;
+  background: linear-gradient(
+      to right,
+      #b698ff,
+      #88e6d5 var(--level),
+      #404665 var(--level)
+    )
+    center / 100% 7px no-repeat;
+  touch-action: pan-y;
+}
+.volume-control input::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #c9fff1;
+  border: 3px solid #70d9c3;
+  box-shadow: 0 2px 6px #10122588;
+}
+.volume-control input::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #c9fff1;
+  border: 3px solid #70d9c3;
+}
+.menu-popup .volume-control button {
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: #acffe9;
+  background: #34415d;
+  border: 1px solid #95ead255;
+  padding: 0;
+}
+.menu-popup .volume-control button:disabled {
+  opacity: 0.55;
+}

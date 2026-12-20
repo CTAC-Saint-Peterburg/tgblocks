@@ -42,6 +42,7 @@ npm run server
 | [src/hub.js](src/hub.js), [src/HubScene.jsx](src/HubScene.jsx), [src/Social.jsx](src/Social.jsx) | Координаты, торговля, 3D-зал и интерфейс игрока |
 | [server/poker.js](server/poker.js) | Личные раздачи, действия, боты и публичный вид столов. Никогда не вкладывайте закрытые карты в players или tables |
 | [src/animation.js](src/animation.js), [src/TableMotion.jsx](src/TableMotion.jsx), [src/Effects.jsx](src/Effects.jsx) | Интерполяция клипов и фазы ставок, визуализация полёта, падения и событий режимов |
+| [src/audio.js](src/audio.js), [src/sounds.js](src/sounds.js), [src/soundEvents.js](src/soundEvents.js) | [Звуковой API](AUDIO.md), синтез эффектов и привязка к игровым действиям. Повторный сетевой снимок не должен повторять звук |
 | [src/Messages.jsx](src/Messages.jsx) | Общие Mini, Message, Action, Panel, Back и Alerts. Временные сообщения отправляйте через notify из network.js |
 | [src/Inventory.jsx](src/Inventory.jsx), [src/fieldModels.js](src/fieldModels.js) | Инвентарь, одежда, быстрые слоты, встроенные составные модели |
 | [src/resources.js](src/resources.js), [server/resources.js](server/resources.js) | Общая геометрия, правила сбора, сохранение WORLD_DIR/resources.json. При изменениях ведите [RESOURCES.md](RESOURCES.md) и [MOBS.md](MOBS.md) |
